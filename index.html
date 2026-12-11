@@ -5,35 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Hayat | Dispensing Ink Pro</title>
     
-    <!-- الأيقونات (هنحط اسم الآيفون اللي هو عمله عشان نضمن إنه يظهر) -->
-    <link rel="icon" type="image/png" href="logo.png.PNG">
-    <link rel="apple-touch-icon" href="logo.png.PNG">
+    <!-- أيقونات التطبيق (تم وضع أكثر من صيغة لضمان قراءتها على الآيفون) -->
+    <link rel="icon" type="image/png" href="icon.png">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="apple-touch-icon" href="icon.png.PNG">
     
     <!-- إعدادات التطبيق (PWA) -->
     <link rel="manifest" href="manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
+    <!-- الخطوط -->
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-    <!-- Splash Screen -->
+    <!-- Splash Screen (شاشة الترحيب) -->
     <div id="splash-screen">
         <div class="splash-content">
             <!-- حيلة ذكية: لو مش لاقي الصورة بالاسم الأول، بيجرب الأسماء التانية -->
-            <img src="logo.png.PNG" onerror="this.onerror=null; this.src='logo.PNG'; this.onerror=function(){this.src='logo.png'}" alt="Hayat Logo" class="splash-logo">
+            <img src="icon.png" onerror="this.onerror=null; this.src='icon.png.PNG'; this.onerror=function(){this.src='logo.png'}" alt="Hayat Logo" class="splash-logo">
             <h1>Hayat Egypt 🇪🇬</h1>
             <p>Dispensing Ink Pro</p>
             <div class="loader"></div>
         </div>
     </div>
 
-    <!-- Header -->
+    <!-- Header (الهيدر) -->
     <header class="app-header">
         <div class="brand-section">
-            <img src="logo.png.PNG" onerror="this.onerror=null; this.src='logo.PNG'; this.onerror=function(){this.src='logo.png'}" alt="Logo" class="brand-logo" onclick="navigate('home')">
+            <img src="icon.png" onerror="this.onerror=null; this.src='icon.png.PNG'; this.onerror=function(){this.src='logo.png'}" alt="Logo" class="brand-logo" onclick="navigate('home')">
             <div class="brand-text">
                 <div class="top-tag">Flexo Lab</div>
                 <h1>Dispensing Ink</h1>
@@ -45,7 +47,7 @@
         </div>
     </header>
 
-    <!-- Sidebar -->
+    <!-- Sidebar (القائمة الجانبية) -->
     <div id="sidebar" class="sidebar">
         <div class="sidebar-header">
             <h2 data-i18n="menu">القائمة</h2>
@@ -68,7 +70,7 @@
     </div>
     <div id="sidebar-overlay" class="overlay" onclick="toggleSidebar()"></div>
 
-    <!-- Main Content -->
+    <!-- Main Content (المحتوى) -->
     <main class="main-content">
         
         <!-- Page: Home -->
@@ -145,7 +147,7 @@
 
     </main>
 
-    <!-- Bottom Sheet (تفاصيل اللون) -->
+    <!-- Bottom Sheet (تفاصيل اللون المنبثقة) -->
     <div id="bottom-sheet" class="bottom-sheet">
         <div class="sheet-drag-handle" onclick="closeDetail()"></div>
         <div class="sheet-header">
@@ -185,7 +187,7 @@
     </div>
     <div id="sheet-overlay" class="overlay" onclick="closeDetail()"></div>
 
-    <!-- AI Chat -->
+    <!-- AI Chat (المساعد الذكي) -->
     <div id="ai-chat-btn" class="ai-chat-btn" onclick="toggleAIChat()">🤖</div>
     <div id="ai-chat-box" class="ai-chat-box">
         <div class="ai-chat-header">
@@ -204,7 +206,7 @@
         </div>
     </div>
 
-    <!-- Modal for API Key -->
+    <!-- Modal for API Key (نافذة إعدادات الذكاء الاصطناعي) -->
     <div id="api-settings-modal" class="api-modal">
         <div class="api-modal-content">
             <h3>إعدادات الذكاء الاصطناعي</h3>
@@ -215,8 +217,8 @@
         </div>
     </div>
 
-    <!-- تم تحديث رقم الكاش إلى 10 لكسر التخزين المؤقت -->
+    <!-- تم تحديث رقم الكاش إلى 11 لكسر التخزين المؤقت وجلب الكود الجديد -->
     <script src="data.js"></script>
-    <script src="app.js?v=10"></script>
+    <script src="app.js?v=11"></script>
 </body>
 </html>
