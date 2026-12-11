@@ -1,1 +1,164 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hayat | Dispensing Ink</title>
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="Professional Pantone color database and ink dispensing formula calculator by Hayat.">
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Styles -->
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- Favicon Placeholder -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2240%22 fill=%22%230066cc%22/></svg>">
+</head>
+<body>
 
+    <!-- Splash Screen -->
+    <div id="splash" class="splash-screen">
+        <div class="splash-logo">
+            <!-- استبدل هذا بـ SVG الشعار الخاص بك لاحقاً -->
+            <svg viewBox="0 0 100 100" width="80" height="80">
+                <circle cx="50" cy="50" r="40" fill="var(--accent)" />
+                <path d="M30 50 A20 20 0 0 1 70 50" stroke="white" stroke-width="8" fill="none" stroke-linecap="round"/>
+            </svg>
+            <h1>Hayat</h1>
+            <p>Dispensing Ink</p>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="header glass">
+        <div class="logo-container">
+            <!-- الشعار -->
+            <div class="logo-icon">
+                <svg viewBox="0 0 100 100" width="40" height="40">
+                    <circle cx="50" cy="50" r="40" fill="var(--accent)" />
+                    <path d="M30 50 A20 20 0 0 1 70 50" stroke="white" stroke-width="8" fill="none" stroke-linecap="round"/>
+                </svg>
+            </div>
+            <div class="brand-text">
+                <h1 data-i18n="brand">Hayat</h1>
+                <span data-i18n="subbrand">Dispensing Ink</span>
+            </div>
+        </div>
+
+        <nav class="nav-links">
+            <button class="nav-btn active" onclick="navigate('home')" data-i18n="nav_home">الرئيسية</button>
+            <button class="nav-btn" onclick="navigate('pdf')" data-i18n="nav_pdf">ملفات PDF</button>
+            <button class="nav-btn" onclick="navigate('about')" data-i18n="nav_about">عن التطبيق</button>
+        </nav>
+
+        <div class="header-controls">
+            <button id="theme-toggle" class="icon-btn" aria-label="Toggle Theme">🌙</button>
+            <button id="lang-toggle" class="btn btn-outline" aria-label="Switch Language">EN</button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        
+        <!-- Page: Home -->
+        <section id="page-home" class="page active">
+            <div class="hero">
+                <h2 data-i18n="search_title">ابحث عن كود البانتون</h2>
+                <div class="search-wrapper glass">
+                    <input type="text" id="search-input" placeholder="ابحث بالكود أو الاسم (مثال: 186 C)..." autocomplete="off">
+                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                </div>
+            </div>
+
+            <!-- Color Grid -->
+            <div id="color-grid" class="color-grid">
+                <!-- يتم توليد الألوان هنا بواسطة JS -->
+            </div>
+        </section>
+
+        <!-- Page: Color Detail (Hidden by default) -->
+        <section id="page-detail" class="page">
+            <button class="back-btn btn btn-outline" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
+            
+            <div class="detail-container glass">
+                <div class="detail-header">
+                    <div id="detail-swatch" class="large-swatch"></div>
+                    <div class="detail-info">
+                        <h2 id="detail-code">Pantone 000 C</h2>
+                        <h3 id="detail-name">Color Name</h3>
+                        <div class="color-values">
+                            <p><strong>HEX:</strong> <span id="val-hex"></span></p>
+                            <p><strong>RGB:</strong> <span id="val-rgb"></span></p>
+                            <p><strong>CMYK:</strong> <span id="val-cmyk"></span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="formula-section">
+                    <div class="formula-header">
+                        <h3 data-i18n="ink_formula">تركيب الحبر (Ink Formula)</h3>
+                        <div class="qty-selector">
+                            <span data-i18n="qty_label">الكمية:</span>
+                            <button class="qty-btn active" onclick="setQuantity(1)">1 KG</button>
+                            <button class="qty-btn" onclick="setQuantity(5)">5 KG</button>
+                            <button class="qty-btn" onclick="setQuantity(10)">10 KG</button>
+                            <button class="qty-btn" onclick="setQuantity(15)">15 KG</button>
+                            <button class="qty-btn" onclick="setQuantity(20)">20 KG</button>
+                        </div>
+                    </div>
+
+                    <table class="formula-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n="table_ink">المكوّن</th>
+                                <th data-i18n="table_pct">النسبة %</th>
+                                <th data-i18n="table_qty">الكمية (كجم)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="formula-body">
+                            <!-- JS -->
+                        </tbody>
+                    </table>
+                    
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" onclick="copyFormula()" data-i18n="copy_btn">📋 نسخ التركيب</button>
+                        <button class="btn btn-outline" onclick="window.print()" data-i18n="print_btn">🖨️ طباعة</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Page: PDF Manager -->
+        <section id="page-pdf" class="page">
+            <h2 data-i18n="pdf_title">إدارة الملفات (PDF)</h2>
+            <div id="drop-zone" class="drop-zone glass">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <p data-i18n="drag_drop">اسحب وأفلت ملفات PDF هنا، أو</p>
+                <label for="file-input" class="btn btn-primary" data-i18n="browse">تصفح الملفات</label>
+                <input type="file" id="file-input" accept="application/pdf" multiple hidden>
+            </div>
+            
+            <div id="pdf-list" class="pdf-list">
+                <!-- JS -->
+            </div>
+        </section>
+
+        <!-- Page: About -->
+        <section id="page-about" class="page">
+            <div class="glass" style="padding: 2rem; border-radius: 1rem;">
+                <h2 data-i18n="nav_about">عن التطبيق</h2>
+                <p style="margin-top: 1rem; line-height: 1.8;">تطبيق <strong>Dispensing Ink</strong> من <strong>Hayat</strong> هو أداة احترافية لمختبرات الألوان ومصانع الطباعة لمساعدتك في حساب تركيبات الأحبار (Pantone Formulas) بدقة عالية بناءً على الكميات المطلوبة.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Scripts -->
+    <script src="pantones.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
