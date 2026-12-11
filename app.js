@@ -10,7 +10,8 @@ let currentCategory = 'all';
 document.addEventListener('DOMContentLoaded', () => {
     // إخفاء شاشة الترحيب بعد 2.5 ثانية
     setTimeout(() => {
-        document.getElementById('splash-screen').classList.add('hide');
+        const splash = document.getElementById('splash-screen');
+        if(splash) splash.classList.add('hide');
     }, 2500);
 
     applyLanguage(currentLang);
@@ -41,20 +42,25 @@ function applyLanguage(lang) {
 // --- 4. التنقل والقائمة الجانبية ---
 function navigate(pageId) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-    document.getElementById(`page-${pageId}`).classList.add('active');
+    const page = document.getElementById(`page-${pageId}`);
+    if(page) page.classList.add('active');
     window.scrollTo(0, 0);
 }
 
 function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');
     const overlay = document.getElementById('sidebar-overlay');
-    sidebar.classList.toggle('open');
-    overlay.classList.toggle('active');
+    if(sidebar && overlay) {
+        sidebar.classList.toggle('open');
+        overlay.classList.toggle('active');
+    }
 }
 
 // --- 5. عرض القائمة (List View) ---
 function renderList() {
     const list = document.getElementById('color-list');
+    if(!list) return;
+    
     list.innerHTML = '';
     
     let displayData = filteredColors;
@@ -63,7 +69,8 @@ function renderList() {
     }
 
     const toRender = displayData.slice(0, displayedColorsCount);
-    document.getElementById('color-count').textContent = displayData.length;
+    const countEl = document.getElementById('color-count');
+    if(countEl) countEl.textContent = displayData.length;
 
     if (toRender.length === 0) {
         list.innerHTML = '<p style="text-align:center; padding: 20px; color: var(--text-muted);">لا توجد نتائج</p>';
@@ -121,7 +128,7 @@ function showDetail(color) {
     
     const colorBox = document.getElementById('detail-color-box');
     colorBox.style.background = color.hex;
-    // تحديد لون النص ليكون مقروءاً
+    
     const r = parseInt(color.hex.slice(1,3),16), g = parseInt(color.hex.slice(3,5),16), b = parseInt(color.hex.slice(5,7),16);
     const isLight = (r * 0.299 + g * 0.587 + b * 0.114) > 186;
     colorBox.style.color = isLight ? '#000' : '#fff';
@@ -176,7 +183,7 @@ function copyFormula() {
     navigator.clipboard.writeText(text).then(() => alert('تم النسخ بنجاح!'));
 }
 
-// --- 7. (الميزات الإضافية: استيراد وتصدير - محاكاة) ---
+// --- 7. (الميزات الإضافية: استيراد وتصدير) ---
 function exportData() {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(allColors));
     const downloadAnchorNode = document.createElement('a');
@@ -186,11 +193,12 @@ function exportData() {
     downloadAnchorNode.click();
     downloadAnchorNode.remove();
 }
+
 function importData(event) {
     alert('سيتم تفعيل الاستيراد قريباً');
 }
 
-// --- 8. إدارة PDF والـ AI (نفس الأكواد السابقة) ---
+// --- 8. إدارة PDF ---
 let db;
 function setupPDFManager() {
     const request = indexedDB.open("HayatPDFs", 1);
@@ -199,8 +207,11 @@ function setupPDFManager() {
         if (!db.objectStoreNames.contains("pdfs")) db.createObjectStore("pdfs", { keyPath: "id", autoIncrement: true });
     };
     request.onsuccess = e => { db = e.target.result; loadPDFs(); };
-    document.getElementById('file-input').addEventListener('change', e => handleFiles(e.target.files));
+    
+    const fileInput = document.getElementById('file-input');
+    if(fileInput) fileInput.addEventListener('change', e => handleFiles(e.target.files));
 }
+
 function handleFiles(files) {
     for (let file of files) {
         if (file.type !== "application/pdf") continue;
@@ -213,8 +224,10 @@ function handleFiles(files) {
         reader.readAsArrayBuffer(file);
     }
 }
+
 function loadPDFs() {
     const list = document.getElementById('pdf-list');
+    if(!list) return;
     list.innerHTML = '';
     const tx = db.transaction("pdfs", "readonly");
     tx.objectStore("pdfs").getAll().onsuccess = (e) => {
@@ -224,35 +237,76 @@ function loadPDFs() {
     };
 }
 
-// AI Chat Logic
+// --- 9. المساعد الذكي AI ---
 function toggleAIChat() {
     const chatBox = document.getElementById('ai-chat-box');
-    chatBox.style.display = chatBox.style.display === 'flex' ? 'none' : 'flex';
+    if(chatBox) chatBox.style.display = chatBox.style.display === 'flex' ? 'none' : 'flex';
 }
-function handleAIKeyPress(e) { if (e.key === 'Enter') sendAIMessage(); }
+
+function handleAIKeyPress(e) { 
+    if (e.key === 'Enter') sendAIMessage(); 
+}
+
 function saveAPIKey() {
     const key = document.getElementById('api-key-input').value.trim();
-    if (key) { localStorage.setItem('hayat_ai_key', key); document.getElementById('api-settings-modal').style.display = 'none'; alert('تم الحفظ!'); }
+    if (key) { 
+        localStorage.setItem('hayat_ai_key', key); 
+        document.getElementById('api-settings-modal').style.display = 'none'; 
+        alert('تم حفظ المفتاح بنجاح!'); 
+    }
 }
+
 async function sendAIMessage() {
     const input = document.getElementById('ai-input');
     const text = input.value.trim();
     if (!text) return;
-    addMessage(text, 'user'); input.value = '';
-    const apiKey = localStorage.getItem('hayat_ai_key');
-    if (!apiKey) { addMessage("الرجاء إدخال مفتاح API أولاً.", 'bot'); document.getElementById('api-settings-modal').style.display = 'flex'; return; }
+
+    addMessage(text, 'user'); 
+    input.value = '';
     
-    const loading = addMessage("جاري التفكير...", 'bot');
+    const apiKey = localStorage.getItem('hayat_ai_key');
+    
+    // لو مفيش مفتاح أو المفتاح فاضي، افتح النافذة وقف
+    if (!apiKey || apiKey.trim() === '') { 
+        addMessage("الرجاء إدخال مفتاح API أولاً من الإعدادات.", 'bot'); 
+        document.getElementById('api-settings-modal').style.display = 'flex'; 
+        return; 
+    }
+    
+    const loading = addMessage("جاري التفكير...", 'bot loading');
+    
     try {
+        const sampleColors = allColors.slice(0, 50).map(c => `${c.code}: ${c.name} (${c.cmyk})`).join(', ');
+        const prompt = `أنت مساعد ذكي في تطبيق لخلط أحبار البانتون. أجب باختصار وبالعامية المصرية أو العربية المبسطة. 
+        إليك بعض الألوان المتاحة كمرجع: ${sampleColors}. 
+        سؤال المستخدم: ${text}`;
+
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            body: JSON.stringify({ contents: [{ parts: [{ text: text }] }] })
+            method: 'POST', 
+            headers: { 
+                'Content-Type': 'application/json', 
+                'x-goog-api-key': apiKey 
+            },
+            body: JSON.stringify({ 
+                contents: [{ parts: [{ text: prompt }] }] 
+            })
         });
+        
         const data = await res.json();
         loading.remove();
-        addMessage(data.candidates[0].content.parts[0].text, 'bot');
-    } catch { loading.remove(); addMessage("خطأ في الاتصال.", 'bot'); }
+        
+        if(data.candidates && data.candidates[0].content.parts[0].text) {
+            addMessage(data.candidates[0].content.parts[0].text, 'bot');
+        } else {
+            addMessage("معلش، حصلت مشكلة في الاتصال بالذكاء الاصطناعي. تأكد من صلاحية المفتاح.", 'bot');
+        }
+    } catch (error) { 
+        loading.remove(); 
+        addMessage("خطأ في الاتصال. تأكد من اتصالك بالإنترنت.", 'bot'); 
+        console.error(error);
+    }
 }
+
 function addMessage(text, sender) {
     const msgContainer = document.getElementById('ai-chat-messages');
     const div = document.createElement('div');
