@@ -188,7 +188,10 @@
     <div id="ai-chat-btn" class="ai-chat-btn" onclick="toggleAIChat()">🤖</div>
     <div id="ai-chat-box" class="ai-chat-box">
         <div class="ai-chat-header">
-            <h3>🤖 مساعد Hayat الذكي</h3>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <h3>🤖 مساعد Hayat الذكي</h3>
+                <button onclick="document.getElementById('api-settings-modal').style.display='flex'" style="background:rgba(255,255,255,0.2); border-radius:5px; padding:4px 8px; font-size:12px; border:none; color:white; cursor:pointer; font-weight:bold;">⚙️ API</button>
+            </div>
             <button onclick="toggleAIChat()">×</button>
         </div>
         <div id="ai-chat-messages" class="ai-chat-messages">
