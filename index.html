@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hayat | Dispensing Ink</title>
+    <script>
+        window.onerror = function(msg, url, line) {
+            alert("⚠️ خطأ:\n" + msg + "\nالملف: " + url + "\nالسطر: " + line);
+        };
+        alert("جافاسكريبت شغال تمام!");
+    </script>
     <!-- SEO Meta Tags -->
     <meta name="description" content="Professional Pantone color database and ink dispensing formula calculator by Hayat.">
     
@@ -154,16 +160,5 @@
                 <p style="margin-top: 1rem; line-height: 1.8;">تطبيق <strong>Dispensing Ink</strong> من <strong>Hayat</strong> هو أداة احترافية لمختبرات الألوان ومصانع الطباعة لمساعدتك في حساب تركيبات الأحبار (Pantone Formulas) بدقة عالية بناءً على الكميات المطلوبة.</p>
             </div>
         </section>
-
-    </main>
-
-    <!-- Scripts -->
-    <script src="pantones.js"></script>
-    <script src="app.js"></script>
-    <script>
-    window.onerror = function(msg, url, line) {
-        alert("⚠️ يوجد خطأ برمجي:\n" + msg + "\nفي السطر رقم: " + line);
-    };
-</script>
 </body>
 </html>
