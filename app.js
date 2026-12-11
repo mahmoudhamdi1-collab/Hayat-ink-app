@@ -17,8 +17,11 @@ document.addEventListener('DOMContentLoaded', () => {
     renderList();
     setupPDFManager();
     
-    document.getElementById('lang-select').onchange = (e) => applyLanguage(e.target.value);
-    document.getElementById('search-input').addEventListener('input', (e) => searchColor(e.target.value));
+    const langSelect = document.getElementById('lang-select');
+    if(langSelect) langSelect.onchange = (e) => applyLanguage(e.target.value);
+    
+    const searchInput = document.getElementById('search-input');
+    if(searchInput) searchInput.addEventListener('input', (e) => searchColor(e.target.value));
 });
 
 // --- 3. اللغات ---
@@ -26,16 +29,19 @@ function applyLanguage(lang) {
     currentLang = lang;
     document.documentElement.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
     localStorage.setItem('hayat_lang', lang);
-    document.getElementById('lang-select').value = lang;
+    const langSelect = document.getElementById('lang-select');
+    if(langSelect) langSelect.value = lang;
     
     document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
-        if (translations[lang][key]) el.textContent = translations[lang][key];
+        if (translations[lang] && translations[lang][key]) {
+            el.textContent = translations[lang][key];
+        }
     });
     
-    document.getElementById('search-input').placeholder = translations[lang].search_placeholder;
-    document.getElementById('solvent-text').textContent = translations[lang].solvent_info;
-    document.getElementById('flexo-text').textContent = translations[lang].flexo_info;
+    if(document.getElementById('search-input')) document.getElementById('search-input').placeholder = translations[lang].search_placeholder;
+    if(document.getElementById('solvent-text')) document.getElementById('solvent-text').textContent = translations[lang].solvent_info;
+    if(document.getElementById('flexo-text')) document.getElementById('flexo-text').textContent = translations[lang].flexo_info;
 }
 
 // --- 4. التنقل ---
@@ -111,7 +117,7 @@ function searchColor(query) {
 
 function filterCategory(cat, btn) {
     document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-    btn.classList.add('active');
+    if(btn) btn.classList.add('active');
     currentCategory = cat;
     displayedColorsCount = 50;
     renderList();
@@ -155,7 +161,7 @@ function closeDetail() {
 function setQty(qty, btn) {
     currentQty = qty;
     document.querySelectorAll('.qty-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    if(btn) btn.classList.add('active');
     updateFormula();
 }
 
@@ -234,7 +240,7 @@ function loadPDFs() {
     };
 }
 
-// --- 9. AI ---
+// --- 9. المساعد الذكي AI ---
 function toggleAIChat() {
     const chatBox = document.getElementById('ai-chat-box');
     if(chatBox) chatBox.style.display = chatBox.style.display === 'flex' ? 'none' : 'flex';
@@ -272,8 +278,8 @@ async function sendAIMessage() {
     try {
         const prompt = `أنت مساعد ذكي. أجب باختصار. سؤال المستخدم: ${text}`;
 
-        // هنا بنبعت الطلب لجوجل
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent`, {
+        // هنا تم تغيير الموديل إلى gemini-1.5-flash-latest
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent`, {
             method: 'POST', 
             headers: { 
                 'Content-Type': 'application/json', 
@@ -287,18 +293,15 @@ async function sendAIMessage() {
         const data = await res.json();
         loading.remove();
         
-        // لو في رد سليم
         if(data.candidates && data.candidates[0].content.parts[0].text) {
             addMessage(data.candidates[0].content.parts[0].text, 'bot');
         } else {
-            // لو في خطأ، هنطلع رسالة تنبيه فيها سبب الخطأ الحقيقي
             let errorDetails = data.error ? data.error.message : JSON.stringify(data);
             alert("خطأ من السيرفر:\n" + errorDetails);
             addMessage(`❌ خطأ: ${errorDetails}`, 'bot');
         }
     } catch (error) { 
         loading.remove(); 
-        // خطأ في الشبكة
         alert("خطأ في الاتصال بالإنترنت:\n" + error.message);
         addMessage(`❌ خطأ في الاتصال: ${error.message}`, 'bot'); 
     }
