@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Hayat | Dispensing Ink Pro</title>
     
-    <!-- الأيقونات (خليها .PNG عشان ترضي الآيفون) -->
-    <link rel="icon" type="image/png" href="logo.PNG">
-    <link rel="apple-touch-icon" href="logo.PNG">
+    <!-- الأيقونات (هنحط اسم الآيفون اللي هو عمله عشان نضمن إنه يظهر) -->
+    <link rel="icon" type="image/png" href="logo.png.PNG">
+    <link rel="apple-touch-icon" href="logo.png.PNG">
+    
+    <!-- إعدادات التطبيق (PWA) -->
     <link rel="manifest" href="manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,19 +19,21 @@
 </head>
 <body>
 
+    <!-- Splash Screen -->
     <div id="splash-screen">
         <div class="splash-content">
-            <!-- حيلة برمجية: لو ملقاش الصورة بيحاول يجيب الاسم اللي جنبها -->
-            <img src="logo.PNG" onerror="this.src='logo.png.PNG'; this.onerror=function(){this.src='logo.png'}" alt="Hayat Logo" class="splash-logo">
+            <!-- حيلة ذكية: لو مش لاقي الصورة بالاسم الأول، بيجرب الأسماء التانية -->
+            <img src="logo.png.PNG" onerror="this.onerror=null; this.src='logo.PNG'; this.onerror=function(){this.src='logo.png'}" alt="Hayat Logo" class="splash-logo">
             <h1>Hayat Egypt 🇪🇬</h1>
             <p>Dispensing Ink Pro</p>
             <div class="loader"></div>
         </div>
     </div>
 
+    <!-- Header -->
     <header class="app-header">
         <div class="brand-section">
-            <img src="logo.PNG" onerror="this.src='logo.png.PNG'; this.onerror=function(){this.src='logo.png'}" alt="Logo" class="brand-logo" onclick="navigate('home')">
+            <img src="logo.png.PNG" onerror="this.onerror=null; this.src='logo.PNG'; this.onerror=function(){this.src='logo.png'}" alt="Logo" class="brand-logo" onclick="navigate('home')">
             <div class="brand-text">
                 <div class="top-tag">Flexo Lab</div>
                 <h1>Dispensing Ink</h1>
@@ -41,6 +45,7 @@
         </div>
     </header>
 
+    <!-- Sidebar -->
     <div id="sidebar" class="sidebar">
         <div class="sidebar-header">
             <h2 data-i18n="menu">القائمة</h2>
@@ -63,8 +68,12 @@
     </div>
     <div id="sidebar-overlay" class="overlay" onclick="toggleSidebar()"></div>
 
+    <!-- Main Content -->
     <main class="main-content">
+        
+        <!-- Page: Home -->
         <section id="page-home" class="page active">
+            
             <div class="top-tools">
                 <button class="btn btn-primary" onclick="openAddModal()">
                     <span>+</span> <span data-i18n="add_formula">إضافة تركيبة</span>
@@ -104,6 +113,7 @@
             <button id="load-more" class="btn btn-outline" style="display:none; margin: 20px auto; width: 100%;" onclick="loadMoreColors()" data-i18n="load_more">تحميل المزيد</button>
         </section>
 
+        <!-- Page: PDF Manager -->
         <section id="page-pdf" class="page">
             <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
             <h2 class="page-title" data-i18n="pdf_title">إدارة ملفات الـ PDF</h2>
@@ -115,6 +125,7 @@
             <div id="pdf-list" class="pdf-list"></div>
         </section>
 
+        <!-- Page: Info Solvent -->
         <section id="page-info_solvent" class="page">
             <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
             <div class="info-card">
@@ -123,6 +134,7 @@
             </div>
         </section>
 
+        <!-- Page: Info Flexo -->
         <section id="page-info_flexo" class="page">
             <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
             <div class="info-card">
@@ -130,8 +142,10 @@
                 <p id="flexo-text"></p>
             </div>
         </section>
+
     </main>
 
+    <!-- Bottom Sheet (تفاصيل اللون) -->
     <div id="bottom-sheet" class="bottom-sheet">
         <div class="sheet-drag-handle" onclick="closeDetail()"></div>
         <div class="sheet-header">
@@ -171,6 +185,7 @@
     </div>
     <div id="sheet-overlay" class="overlay" onclick="closeDetail()"></div>
 
+    <!-- AI Chat -->
     <div id="ai-chat-btn" class="ai-chat-btn" onclick="toggleAIChat()">🤖</div>
     <div id="ai-chat-box" class="ai-chat-box">
         <div class="ai-chat-header">
@@ -189,6 +204,7 @@
         </div>
     </div>
 
+    <!-- Modal for API Key -->
     <div id="api-settings-modal" class="api-modal">
         <div class="api-modal-content">
             <h3>إعدادات الذكاء الاصطناعي</h3>
@@ -199,7 +215,8 @@
         </div>
     </div>
 
+    <!-- تم تحديث رقم الكاش إلى 10 لكسر التخزين المؤقت -->
     <script src="data.js"></script>
-    <script src="app.js?v=9"></script>
+    <script src="app.js?v=10"></script>
 </body>
 </html>
