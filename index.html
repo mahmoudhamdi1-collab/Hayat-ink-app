@@ -160,5 +160,10 @@
     <!-- Scripts -->
     <script src="pantones.js"></script>
     <script src="app.js"></script>
+    <script>
+    window.onerror = function(msg, url, line) {
+        alert("⚠️ يوجد خطأ برمجي:\n" + msg + "\nفي السطر رقم: " + line);
+    };
+</script>
 </body>
 </html>
