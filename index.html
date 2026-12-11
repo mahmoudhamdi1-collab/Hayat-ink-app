@@ -3,260 +3,132 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hayat | Dispensing Ink</title>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg: #f8fafc; --text: #0f172a; --accent: #0284c7; --panel: #ffffff; --border: #e2e8f0;
-        }
-        [data-theme="dark"] {
-            --bg: #0f172a; --text: #f8fafc; --accent: #38bdf8; --panel: #1e293b; --border: #334155;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
-        body { background: var(--bg); color: var(--text); padding: 20px; transition: 0.3s; }
-        
-        /* Header */
-        header { display: flex; justify-content: space-between; align-items: center; background: var(--panel); padding: 15px 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 30px; border: 1px solid var(--border); }
-        .logo { display: flex; align-items: center; gap: 10px; }
-        .logo-icon { width: 40px; height: 40px; background: var(--accent); border-radius: 50%; display: flex; justify-content: center; align-items: center; color: white; font-weight: bold; font-size: 20px; }
-        .logo-text h1 { font-size: 20px; color: var(--accent); line-height: 1.2; }
-        .logo-text span { font-size: 12px; opacity: 0.7; font-weight: bold; }
-        .theme-btn { background: none; border: 1px solid var(--accent); color: var(--accent); padding: 5px 15px; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 16px; }
+    <title>Hayat | Dispensing Ink Pro</title>
+    
+    <!-- Favicon & iOS Icon -->
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="apple-touch-icon" href="logo.png">
 
-        /* Search */
-        .search-box { max-width: 600px; margin: 0 auto 30px; position: relative; }
-        .search-box input { width: 100%; padding: 15px 20px; border-radius: 30px; border: 2px solid var(--accent); background: var(--panel); color: var(--text); font-size: 16px; outline: none; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
-        
-        /* Grid */
-        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 15px; max-width: 1000px; margin: 0 auto; }
-        .card { background: var(--panel); border-radius: 12px; overflow: hidden; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.05); transition: transform 0.2s; border: 1px solid var(--border); }
-        .card:hover { transform: translateY(-5px); box-shadow: 0 8px 15px rgba(0,0,0,0.1); }
-        .card-color { height: 100px; width: 100%; }
-        .card-info { padding: 10px; text-align: center; }
-        .card-info h4 { font-size: 14px; margin-bottom: 5px; }
-        .card-info p { font-size: 12px; opacity: 0.7; }
-
-        /* Detail View */
-        #detail-view { display: none; background: var(--panel); padding: 20px; border-radius: 16px; max-width: 800px; margin: 0 auto; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border: 1px solid var(--border); }
-        .back-btn { background: none; border: none; color: var(--accent); font-size: 16px; cursor: pointer; font-weight: bold; margin-bottom: 20px; display: flex; align-items: center; gap: 5px; }
-        .detail-header { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
-        .swatch { width: 120px; height: 120px; border-radius: 12px; box-shadow: inset 0 0 10px rgba(0,0,0,0.2); border: 1px solid var(--border); }
-        .detail-info h2 { color: var(--accent); font-size: 28px; margin-bottom: 5px; }
-        .detail-info h3 { font-size: 18px; opacity: 0.8; margin-bottom: 15px; }
-        .vals { font-size: 14px; line-height: 1.8; background: var(--bg); padding: 10px 15px; border-radius: 8px; }
-        
-        .formula-section { border-top: 2px solid var(--bg); padding-top: 20px; margin-top: 20px; }
-        .formula-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }
-        .qty-btns button { background: var(--bg); color: var(--text); border: 1px solid var(--accent); padding: 6px 14px; border-radius: 6px; cursor: pointer; margin: 0 2px; font-weight: bold; font-family: inherit; }
-        .qty-btns button.active { background: var(--accent); color: white; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { padding: 12px; text-align: right; border-bottom: 1px solid var(--border); }
-        th { background: var(--bg); font-weight: bold; }
-        .copy-btn { background: var(--accent); color: white; border: none; padding: 14px; border-radius: 8px; width: 100%; margin-top: 20px; cursor: pointer; font-weight: bold; font-size: 16px; font-family: inherit; }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-    <header>
-        <div class="logo">
-            <div class="logo-icon">H</div>
-            <div class="logo-text">
-                <h1>Hayat</h1>
-                <span>Dispensing Ink</span>
+    <!-- Header -->
+    <header class="glass">
+        <div class="logo-container" onclick="navigate('home')">
+            <!-- صورة اللوجو -->
+            <img src="logo.png" alt="Hayat Logo" class="brand-logo">
+            <div class="brand-text">
+                <span data-i18n="brand_sub">Dispensing Ink</span>
             </div>
         </div>
-        <button class="theme-btn" onclick="toggleTheme()">🌙</button>
+        <div class="header-controls">
+            <button id="theme-toggle" class="icon-btn">🌙</button>
+            <select id="lang-select" class="icon-btn" style="padding: 5px; border-radius: 5px;">
+                <option value="ar">عربي</option>
+                <option value="en">EN</option>
+                <option value="tr">TR</option>
+            </select>
+            <button class="menu-btn icon-btn" onclick="toggleSidebar()">☰</button>
+        </div>
     </header>
 
-    <!-- Main Grid -->
-    <div id="home-view">
-        <div class="search-box">
-            <input type="text" id="search" placeholder="ابحث عن كود البانتون (مثال: 186 C)..." oninput="searchColor(this.value)">
-        </div>
-        <div class="grid" id="color-grid">
-            <!-- سيتم وضع الألوان هنا -->
-        </div>
+    <!-- Sidebar (Drawer) -->
+    <div id="sidebar" class="sidebar glass">
+        <button class="close-btn" onclick="toggleSidebar()">×</button>
+        <h2 data-i18n="menu">القائمة</h2>
+        <ul class="nav-links">
+            <li onclick="navigate('home'); toggleSidebar()"><span data-i18n="nav_home">الرئيسية</span></li>
+            <li onclick="navigate('pdf'); toggleSidebar()"><span data-i18n="nav_pdf">ملفات PDF</span></li>
+            <li onclick="navigate('info_solvent'); toggleSidebar()"><span data-i18n="nav_solvent">معلومات عن السولفنت</span></li>
+            <li onclick="navigate('info_flexo'); toggleSidebar()"><span data-i18n="nav_flexo">معلومات عن الفليكسو</span></li>
+        </ul>
     </div>
 
-    <!-- Detail View -->
-    <div id="detail-view">
-        <button class="back-btn" onclick="goBack()">← رجوع للبحث</button>
-        
-        <div class="detail-header">
-            <div class="swatch" id="d-swatch"></div>
-            <div class="detail-info">
-                <h2 id="d-code">Pantone 000 C</h2>
-                <h3 id="d-name">Color Name</h3>
-                <div class="vals">
-                    <div><strong>HEX:</strong> <span id="d-hex"></span></div>
-                    <div><strong>RGB:</strong> <span id="d-rgb"></span></div>
-                    <div><strong>CMYK:</strong> <span id="d-cmyk"></span></div>
+    <!-- Main Content -->
+    <main>
+        <!-- Page: Home -->
+        <section id="page-home" class="page active">
+            <div class="hero">
+                <h2 data-i18n="search_title">ابحث عن كود البانتون</h2>
+                <div class="search-wrapper">
+                    <input type="text" id="search-input" placeholder="..." autocomplete="off">
                 </div>
             </div>
-        </div>
+            <div id="color-grid" class="grid"></div>
+            <button id="load-more" class="btn btn-outline" style="display:none; margin: 20px auto; width: 200px;" onclick="loadMoreColors()" data-i18n="load_more">تحميل المزيد</button>
+        </section>
 
-        <div class="formula-section">
-            <div class="formula-header">
-                <h3>تركيب الحبر (الكمية)</h3>
-                <div class="qty-btns">
-                    <button onclick="setQty(1, this)" class="active">1 KG</button>
-                    <button onclick="setQty(5, this)">5 KG</button>
-                    <button onclick="setQty(10, this)">10 KG</button>
-                    <button onclick="setQty(20, this)">20 KG</button>
-                </div>
-            </div>
-            
-            <table>
-                <thead>
-                    <tr>
-                        <th>المكوّن</th>
-                        <th>النسبة</th>
-                        <th>الوزن</th>
-                    </tr>
-                </thead>
-                <tbody id="d-formula">
-                    <!-- التركيبة هنا -->
-                </tbody>
-            </table>
-            <button class="copy-btn" onclick="copyFormula()">📋 نسخ التركيبة</button>
-        </div>
-    </div>
-
-    <script>
-        // بيانات الألوان
-        const colors = [
-            { code: "186 C", name: "Red 032", hex: "#EF3340", rgb: "239, 51, 64", cmyk: "0, 100, 81, 4", formula: [{c: "Magenta", p: 85}, {c: "Yellow", p: 10}, {c: "Black", p: 5}] },
-            { code: "286 C", name: "Blue 072", hex: "#0033A0", rgb: "0, 51, 160", cmyk: "100, 85, 5, 0", formula: [{c: "Cyan", p: 90}, {c: "Magenta", p: 8}, {c: "Black", p: 2}] },
-            { code: "123 C", name: "Yellow", hex: "#FFC72C", rgb: "255, 199, 44", cmyk: "0, 20, 90, 0", formula: [{c: "Yellow", p: 92}, {c: "Magenta", p: 5}, {c: "Black", p: 3}] },
-            { code: "355 C", name: "Green", hex: "#009639", rgb: "0, 150, 57", cmyk: "100, 0, 100, 0", formula: [{c: "Cyan", p: 80}, {c: "Yellow", p: 20}] },
-            { code: "Black C", name: "Black", hex: "#2D2926", rgb: "45, 41, 38", cmyk: "0, 0, 0, 100", formula: [{c: "Black", p: 100}] },
-            { code: "300 C", name: "Blue", hex: "#005EB8", rgb: "0, 94, 184", cmyk: "100, 56, 0, 0", formula: [{c: "Cyan", p: 85}, {c: "Magenta", p: 15}] },
-            { code: "348 C", name: "Green", hex: "#00843D", rgb: "0, 132, 61", cmyk: "100, 0, 76, 23", formula: [{c: "Cyan", p: 70}, {c: "Yellow", p: 25}, {c: "Black", p: 5}] },
-            { code: "021 C", name: "Orange", hex: "#FE5000", rgb: "254, 80, 0", cmyk: "0, 75, 100, 0", formula: [{c: "Magenta", p: 45}, {c: "Yellow", p: 55}] },
-            { code: "4625 C", name: "Brown", hex: "#4b2b1a", rgb: "75, 43, 26", cmyk: "0, 42, 65, 70", formula: [{c: "Yellow", p: 60}, {c: "Magenta", p: 30}, {c: "Black", p: 10}] },
-            { code: "3265 C", name: "Turquoise", hex: "#00c1a2", rgb: "0, 193, 162", cmyk: "80, 0, 40, 0", formula: [{c: "Cyan", p: 75}, {c: "Yellow", p: 25}] }
-        ];
-
-        let currentQty = 1;
-        let activeColor = null;
-
-        // عرض الألوان
-        function renderGrid(data) {
-            const grid = document.getElementById('color-grid');
-            grid.innerHTML = '';
-            if (data.length === 0) {
-                grid.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: gray;">لا توجد نتائج مطابقة</p>';
-                return;
-            }
-            data.forEach(color => {
-                const card = document.createElement('div');
-                card.className = 'card';
-                card.onclick = () => showDetail(color);
-                card.innerHTML = `
-                    <div class="card-color" style="background:${color.hex}"></div>
-                    <div class="card-info">
-                        <h4>${color.code}</h4>
-                        <p>${color.name}</p>
+        <!-- Page: Color Detail -->
+        <section id="page-detail" class="page">
+            <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
+            <div class="detail-container glass">
+                <div class="detail-header">
+                    <div id="detail-swatch" class="large-swatch"></div>
+                    <div class="detail-info">
+                        <h2 id="detail-code">Pantone 000 C</h2>
+                        <h3 id="detail-name">Color Name</h3>
+                        <div class="color-values">
+                            <p><strong>HEX:</strong> <span id="val-hex"></span></p>
+                            <p><strong>RGB:</strong> <span id="val-rgb"></span></p>
+                            <p><strong>CMYK:</strong> <span id="val-cmyk"></span></p>
+                        </div>
                     </div>
-                `;
-                grid.appendChild(card);
-            });
-        }
+                </div>
+                <div class="formula-section">
+                    <div class="formula-header">
+                        <h3 data-i18n="ink_formula">تركيب الحبر</h3>
+                        <div class="qty-selector">
+                            <button class="qty-btn active" onclick="setQty(1, this)">1 KG</button>
+                            <button class="qty-btn" onclick="setQty(5, this)">5 KG</button>
+                            <button class="qty-btn" onclick="setQty(10, this)">10 KG</button>
+                            <button class="qty-btn" onclick="setQty(20, this)">20 KG</button>
+                        </div>
+                    </div>
+                    <table class="formula-table">
+                        <thead><tr><th data-i18n="th_ink">المكوّن</th><th data-i18n="th_pct">النسبة %</th><th data-i18n="th_qty">الكمية</th></tr></thead>
+                        <tbody id="formula-body"></tbody>
+                    </table>
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" onclick="copyFormula()" data-i18n="copy">📋 نسخ</button>
+                        <button class="btn btn-outline" onclick="window.print()" data-i18n="print">🖨️ طباعة</button>
+                    </div>
+                </div>
+            </div>
+        </section>
 
-        // البحث
-        function searchColor(val) {
-            val = val.toLowerCase();
-            const filtered = colors.filter(c => c.code.toLowerCase().includes(val) || c.name.toLowerCase().includes(val));
-            renderGrid(filtered);
-        }
+        <!-- Page: PDF Manager -->
+        <section id="page-pdf" class="page">
+            <h2 data-i18n="pdf_title">إدارة الملفات</h2>
+            <div id="drop-zone" class="drop-zone glass">
+                <p data-i18n="drag_drop">اسحب وأفلت ملفات PDF هنا أو تصفح</p>
+                <input type="file" id="file-input" accept="application/pdf" multiple hidden>
+                <button class="btn btn-primary" onclick="document.getElementById('file-input').click()" data-i18n="browse">تصفح الملفات</button>
+            </div>
+            <div id="pdf-list" class="pdf-list"></div>
+        </section>
 
-        // عرض التفاصيل
-        function showDetail(color) {
-            activeColor = color;
-            currentQty = 1;
-            document.getElementById('home-view').style.display = 'none';
-            document.getElementById('detail-view').style.display = 'block';
-            
-            document.getElementById('d-swatch').style.background = color.hex;
-            document.getElementById('d-code').innerText = `Pantone ${color.code}`;
-            document.getElementById('d-name').innerText = color.name;
-            document.getElementById('d-hex').innerText = color.hex;
-            document.getElementById('d-rgb').innerText = color.rgb;
-            document.getElementById('d-cmyk').innerText = color.cmyk;
+        <!-- Page: Info Solvent -->
+        <section id="page-info_solvent" class="page">
+            <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
+            <div class="info-content glass">
+                <h2 data-i18n="nav_solvent">معلومات عن أحبار السولفنت</h2>
+                <p id="solvent-text"></p>
+            </div>
+        </section>
 
-            // إعادة ضبط أزرار الكمية
-            document.querySelectorAll('.qty-btns button').forEach((btn, i) => {
-                if(i === 0) btn.classList.add('active');
-                else btn.classList.remove('active');
-            });
+        <!-- Page: Info Flexo -->
+        <section id="page-info_flexo" class="page">
+            <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
+            <div class="info-content glass">
+                <h2 data-i18n="nav_flexo">معلومات عن طباعة الفليكسو</h2>
+                <p id="flexo-text"></p>
+            </div>
+        </section>
+    </main>
 
-            updateFormula();
-            window.scrollTo(0, 0); // التمرير لأعلى الصفحة
-        }
-
-        // تغيير الكمية
-        function setQty(qty, btn) {
-            currentQty = qty;
-            document.querySelectorAll('.qty-btns button').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            updateFormula();
-        }
-
-        // تحديث الجدول
-        function updateFormula() {
-            const tbody = document.getElementById('d-formula');
-            tbody.innerHTML = '';
-            activeColor.formula.forEach(item => {
-                const weight = (item.p / 100) * currentQty;
-                tbody.innerHTML += `
-                    <tr>
-                        <td><strong>${item.c}</strong></td>
-                        <td>${item.p}%</td>
-                        <td>${weight.toFixed(2)} KG</td>
-                    </tr>
-                `;
-            });
-        }
-
-        // نسخ
-        function copyFormula() {
-            let text = `Pantone: ${activeColor.code}\nQty: ${currentQty} KG\n---\n`;
-            activeColor.formula.forEach(i => {
-                text += `${i.c}: ${((i.p/100)*currentQty).toFixed(2)} KG (${i.p}%)\n`;
-            });
-            
-            // طريقة النسخ للموبايل
-            const textarea = document.createElement('textarea');
-            textarea.value = text;
-            document.body.appendChild(textarea);
-            textarea.select();
-            document.execCommand('copy');
-            document.body.removeChild(textarea);
-            
-            alert('تم نسخ التركيبة بنجاح!');
-        }
-
-        // رجوع
-        function goBack() {
-            document.getElementById('detail-view').style.display = 'none';
-            document.getElementById('home-view').style.display = 'block';
-        }
-
-        // الوضع الليلي
-        function toggleTheme() {
-            const body = document.body;
-            if(body.getAttribute('data-theme') === 'dark') {
-                body.removeAttribute('data-theme');
-                localStorage.setItem('theme', 'light');
-            } else {
-                body.setAttribute('data-theme', 'dark');
-                localStorage.setItem('theme', 'dark');
-            }
-        }
-
-        // تشغيل أولي
-        if(localStorage.getItem('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
-        renderGrid(colors);
-    </script>
+    <!-- Scripts -->
+    <script src="data.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>
