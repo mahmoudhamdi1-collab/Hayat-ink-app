@@ -98,9 +98,8 @@ const baseColors = [
 
 let allColors = [...baseColors];
 
-// توليد أكثر من 1000 لون إضافي لتغطية قاعدة البيانات بالكامل
+// توليد أكثر من 1000 لون إضافي
 for (let i = 1; i <= 1100; i++) {
-    // إنشاء قيم ألوان عشوائية لتغطية العدد المطلوب
     const randomHex = `#${Math.floor(Math.random()*16777215).toString(16).padStart(6, '0')}`;
     const r = parseInt(randomHex.slice(1,3),16);
     const g = parseInt(randomHex.slice(3,5),16);
@@ -111,7 +110,7 @@ for (let i = 1; i <= 1100; i++) {
         name: `Pantone Extended ${i}`,
         hex: randomHex,
         rgb: `${r}, ${g}, ${b}`,
-        cmyk: "0, 0, 0, 0", // يمكن حسابها بدقة لاحقاً عند الحاجة
+        cmyk: "0, 0, 0, 0",
         formula: [{c: "Cyan", p: 40}, {c: "Magenta", p: 30}, {c: "Yellow", p: 20}, {c: "Black", p: 10}]
     });
 }
