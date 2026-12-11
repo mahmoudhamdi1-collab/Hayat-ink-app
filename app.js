@@ -278,8 +278,8 @@ async function sendAIMessage() {
     try {
         const prompt = `أنت مساعد ذكي. أجب باختصار. سؤال المستخدم: ${text}`;
 
-        // تم تغيير الموديل هنا إلى gemini-2.5-flash
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`, {
+        // التعديل هنا: استخدام الموديل الموصى به من جوجل gemini-3.5-flash-lite
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`, {
             method: 'POST', 
             headers: { 
                 'Content-Type': 'application/json', 
