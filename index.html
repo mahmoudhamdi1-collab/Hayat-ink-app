@@ -16,7 +16,6 @@
     <!-- Header -->
     <header class="glass">
         <div class="logo-container" onclick="navigate('home')">
-            <!-- صورة اللوجو -->
             <img src="logo.png" alt="Hayat Logo" class="brand-logo">
             <div class="brand-text">
                 <span data-i18n="brand_sub">Dispensing Ink</span>
@@ -126,6 +125,33 @@
             </div>
         </section>
     </main>
+
+    <!-- AI Chat Elements -->
+    <div id="ai-chat-btn" class="ai-chat-btn" onclick="toggleAIChat()">🤖</div>
+
+    <div id="ai-chat-box" class="ai-chat-box">
+        <div class="ai-chat-header">
+            <h3>🤖 مساعد Hayat الذكي</h3>
+            <button onclick="toggleAIChat()">×</button>
+        </div>
+        <div id="ai-chat-messages" class="ai-chat-messages">
+            <div class="ai-msg bot">أهلاً بك! أنا مساعدك الذكي للألوان والبانتونات. اسألني أي حاجة، مثلاً: "عايز لون أزرق مناسب لعلب الكرتون" أو "إيه تركيب البانتون 186 C؟"</div>
+        </div>
+        <div class="ai-chat-input">
+            <input type="text" id="ai-input" placeholder="اكتب سؤالك هنا..." onkeypress="handleAIKeyPress(event)">
+            <button onclick="sendAIMessage()">إرسال</button>
+        </div>
+    </div>
+
+    <div id="api-settings-modal" class="api-modal">
+        <div class="api-modal-content glass">
+            <h3>إعدادات الذكاء الاصطناعي</h3>
+            <p>لتفعيل المساعد، أدخل مفتاح API الخاص بـ Google Gemini.</p>
+            <input type="password" id="api-key-input" placeholder="أدخل الـ API Key هنا...">
+            <button class="btn btn-primary" onclick="saveAPIKey()">حفظ المفتاح</button>
+            <button class="btn btn-outline" onclick="document.getElementById('api-settings-modal').style.display='none'">إغلاق</button>
+        </div>
+    </div>
 
     <!-- Scripts -->
     <script src="data.js"></script>
