@@ -8,11 +8,10 @@ let currentCategory = 'all';
 
 // --- 2. التشغيل الأولي ---
 document.addEventListener('DOMContentLoaded', () => {
-    // إخفاء شاشة الترحيب بعد 2.5 ثانية
     setTimeout(() => {
         const splash = document.getElementById('splash-screen');
         if(splash) splash.classList.add('hide');
-    }, 2500);
+    }, 2000);
 
     applyLanguage(currentLang);
     renderList();
@@ -39,7 +38,7 @@ function applyLanguage(lang) {
     document.getElementById('flexo-text').textContent = translations[lang].flexo_info;
 }
 
-// --- 4. التنقل والقائمة الجانبية ---
+// --- 4. التنقل ---
 function navigate(pageId) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     const page = document.getElementById(`page-${pageId}`);
@@ -56,7 +55,7 @@ function toggleSidebar() {
     }
 }
 
-// --- 5. عرض القائمة (List View) ---
+// --- 5. عرض القائمة ---
 function renderList() {
     const list = document.getElementById('color-list');
     if(!list) return;
@@ -118,7 +117,7 @@ function filterCategory(cat, btn) {
     renderList();
 }
 
-// --- 6. Bottom Sheet (التفاصيل) ---
+// --- 6. التفاصيل ---
 function showDetail(color) {
     currentColor = color;
     currentQty = 1;
@@ -183,7 +182,7 @@ function copyFormula() {
     navigator.clipboard.writeText(text).then(() => alert('تم النسخ بنجاح!'));
 }
 
-// --- 7. (الميزات الإضافية: استيراد وتصدير) ---
+// --- 7. الأدوات ---
 function exportData() {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(allColors));
     const downloadAnchorNode = document.createElement('a');
@@ -194,11 +193,9 @@ function exportData() {
     downloadAnchorNode.remove();
 }
 
-function importData(event) {
-    alert('سيتم تفعيل الاستيراد قريباً');
-}
+function importData(event) { alert('سيتم تفعيل الاستيراد قريباً'); }
 
-// --- 8. إدارة PDF ---
+// --- 8. PDF ---
 let db;
 function setupPDFManager() {
     const request = indexedDB.open("HayatPDFs", 1);
@@ -237,15 +234,13 @@ function loadPDFs() {
     };
 }
 
-// --- 9. المساعد الذكي AI ---
+// --- 9. AI ---
 function toggleAIChat() {
     const chatBox = document.getElementById('ai-chat-box');
     if(chatBox) chatBox.style.display = chatBox.style.display === 'flex' ? 'none' : 'flex';
 }
 
-function handleAIKeyPress(e) { 
-    if (e.key === 'Enter') sendAIMessage(); 
-}
+function handleAIKeyPress(e) { if (e.key === 'Enter') sendAIMessage(); }
 
 function saveAPIKey() {
     const key = document.getElementById('api-key-input').value.trim();
@@ -267,7 +262,7 @@ async function sendAIMessage() {
     const apiKey = localStorage.getItem('hayat_ai_key');
     
     if (!apiKey || apiKey.trim() === '') { 
-        addMessage("الرجاء إدخال مفتاح API أولاً من الإعدادات.", 'bot'); 
+        addMessage("الرجاء إدخال مفتاح API أولاً.", 'bot'); 
         document.getElementById('api-settings-modal').style.display = 'flex'; 
         return; 
     }
@@ -275,11 +270,9 @@ async function sendAIMessage() {
     const loading = addMessage("جاري التفكير...", 'bot loading');
     
     try {
-        // جلب عينة من الألوان لإعطائها كسياق للمساعد
-        const sampleColors = allColors.slice(0, 20).map(c => `${c.code}: ${c.name}`).join(', ');
-        const prompt = `أنت مساعد ذكي في تطبيق لخلط أحبار البانتون. أجب باختصار وبالعامية المصرية. الألوان المتاحة تتضمن: ${sampleColors}. سؤال المستخدم: ${text}`;
+        const prompt = `أنت مساعد ذكي. أجب باختصار. سؤال المستخدم: ${text}`;
 
-        // استخدام المفتاح في الـ Header
+        // هنا بنبعت الطلب لجوجل
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent`, {
             method: 'POST', 
             headers: { 
@@ -294,19 +287,19 @@ async function sendAIMessage() {
         const data = await res.json();
         loading.remove();
         
-        // التحقق من وجود الرد
+        // لو في رد سليم
         if(data.candidates && data.candidates[0].content.parts[0].text) {
             addMessage(data.candidates[0].content.parts[0].text, 'bot');
         } else {
-            // إظهار رسالة الخطأ الحقيقية من جوجل
-            let errorMsg = "خطأ غير معروف";
-            if(data.error && data.error.message) {
-                errorMsg = data.error.message;
-            }
-            addMessage(`❌ خطأ من جوجل: ${errorMsg}`, 'bot');
+            // لو في خطأ، هنطلع رسالة تنبيه فيها سبب الخطأ الحقيقي
+            let errorDetails = data.error ? data.error.message : JSON.stringify(data);
+            alert("خطأ من السيرفر:\n" + errorDetails);
+            addMessage(`❌ خطأ: ${errorDetails}`, 'bot');
         }
     } catch (error) { 
         loading.remove(); 
+        // خطأ في الشبكة
+        alert("خطأ في الاتصال بالإنترنت:\n" + error.message);
         addMessage(`❌ خطأ في الاتصال: ${error.message}`, 'bot'); 
     }
 }
