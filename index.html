@@ -13,7 +13,7 @@
 </head>
 <body>
 
-    <!-- Splash Screen (شاشة الترحيب) -->
+    <!-- Splash Screen -->
     <div id="splash-screen">
         <div class="splash-content">
             <img src="logo.png" alt="Hayat Logo" class="splash-logo">
@@ -38,7 +38,7 @@
         </div>
     </header>
 
-    <!-- Sidebar (القائمة الجانبية) -->
+    <!-- Sidebar -->
     <div id="sidebar" class="sidebar">
         <div class="sidebar-header">
             <h2 data-i18n="menu">القائمة</h2>
@@ -67,7 +67,6 @@
         <!-- Page: Home -->
         <section id="page-home" class="page active">
             
-            <!-- أدوات (إضافة، استيراد، تصدير) -->
             <div class="top-tools">
                 <button class="btn btn-primary" onclick="openAddModal()">
                     <span>+</span> <span data-i18n="add_formula">إضافة تركيبة</span>
@@ -83,7 +82,6 @@
                 </div>
             </div>
 
-            <!-- البحث -->
             <div class="search-container">
                 <div class="search-box">
                     <span class="search-icon">🔍</span>
@@ -91,7 +89,6 @@
                 </div>
             </div>
 
-            <!-- الفلاتر (التصنيفات) -->
             <div class="filter-chips" id="filter-chips">
                 <button class="chip active" onclick="filterCategory('all', this)" data-i18n="filter_all">الكل</button>
                 <button class="chip" onclick="filterCategory('blue', this)" data-i18n="filter_blue">أزرق وتركواز</button>
@@ -100,15 +97,12 @@
                 <button class="chip" onclick="filterCategory('yellow', this)" data-i18n="filter_yellow">أصفر وذهبي</button>
             </div>
 
-            <!-- قائمة الألوان -->
             <div class="list-header">
                 <span data-i18n="pantone_list">قائمة أكواد البانتون</span>
                 <span id="color-count" class="badge">0</span>
             </div>
             
-            <div id="color-list" class="color-list">
-                <!-- يتم توليد القائمة هنا بواسطة JS -->
-            </div>
+            <div id="color-list" class="color-list"></div>
             <button id="load-more" class="btn btn-outline" style="display:none; margin: 20px auto; width: 100%;" onclick="loadMoreColors()" data-i18n="load_more">تحميل المزيد</button>
         </section>
 
@@ -195,7 +189,7 @@
             <button onclick="toggleAIChat()">×</button>
         </div>
         <div id="ai-chat-messages" class="ai-chat-messages">
-            <div class="ai-msg bot">أهلاً بك! أنا مساعدك الذكي للألوان والبانتونات. اسألني أي حاجة!</div>
+            <div class="ai-msg bot">أهلاً بك! أنا مساعدك الذكي. اسألني أي حاجة!</div>
         </div>
         <div class="ai-chat-input">
             <input type="text" id="ai-input" placeholder="اكتب سؤالك..." onkeypress="handleAIKeyPress(event)">
@@ -207,14 +201,15 @@
     <div id="api-settings-modal" class="api-modal">
         <div class="api-modal-content">
             <h3>إعدادات الذكاء الاصطناعي</h3>
-            <p>أدخل مفتاح API الخاص بـ Google Gemini لتفعيل المساعد.</p>
+            <p>أدخل مفتاح API الخاص بـ Google Gemini (تأكد من إنشاء مفتاح جديد).</p>
             <input type="password" id="api-key-input" placeholder="أدخل الـ API Key هنا...">
             <button class="btn btn-primary" onclick="saveAPIKey()">حفظ المفتاح</button>
             <button class="btn btn-secondary" onclick="document.getElementById('api-settings-modal').style.display='none'">إغلاق</button>
         </div>
     </div>
 
+    <!-- تم إضافة ?v=4 لكسر الكاش وإجبار المتصفح على تحميل الكود الجديد -->
     <script src="data.js"></script>
-    <script src="app.js"></script>
+    <script src="app.js?v=4"></script>
 </body>
 </html>
