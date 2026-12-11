@@ -3,7 +3,7 @@ let currentLang = localStorage.getItem('hayat_lang') || 'ar';
 let currentTheme = localStorage.getItem('hayat_theme') || 'light';
 let currentColor = null;
 let currentQty = 1;
-let displayedColorsCount = 50; // عرض 50 لون في المرة لتسريع التطبيق
+let displayedColorsCount = 50; 
 let filteredColors = [...allColors];
 
 // --- 2. التشغيل الأولي (Init) ---
@@ -13,13 +13,12 @@ document.addEventListener('DOMContentLoaded', () => {
     renderGrid();
     setupPDFManager();
     
-    // ربط الأزرار
     document.getElementById('theme-toggle').onclick = toggleTheme;
     document.getElementById('lang-select').onchange = (e) => applyLanguage(e.target.value);
     document.getElementById('search-input').addEventListener('input', (e) => searchColor(e.target.value));
 });
 
-// --- 3. الوضع الليلي والنهاري (Theme) ---
+// --- 3. الوضع الليلي والنهاري ---
 function toggleTheme() {
     currentTheme = currentTheme === 'light' ? 'dark' : 'light';
     applyTheme(currentTheme);
@@ -31,7 +30,7 @@ function applyTheme(theme) {
     document.getElementById('theme-toggle').textContent = theme === 'dark' ? '☀️' : '🌙';
 }
 
-// --- 4. اللغات (Languages) ---
+// --- 4. اللغات ---
 function applyLanguage(lang) {
     currentLang = lang;
     document.documentElement.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
@@ -39,23 +38,17 @@ function applyLanguage(lang) {
     localStorage.setItem('hayat_lang', lang);
     document.getElementById('lang-select').value = lang;
     
-    // تحديث النصوص الثابتة
     document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
-        if (translations[lang][key]) {
-            el.textContent = translations[lang][key];
-        }
+        if (translations[lang][key]) el.textContent = translations[lang][key];
     });
     
-    // تحديث الـ Placeholder
     document.getElementById('search-input').placeholder = translations[lang].search_placeholder;
-    
-    // تحديث نصوص صفحات المعلومات
     document.getElementById('solvent-text').textContent = translations[lang].solvent_info;
     document.getElementById('flexo-text').textContent = translations[lang].flexo_info;
 }
 
-// --- 5. التنقل والقائمة الجانبية (Navigation) ---
+// --- 5. التنقل والقائمة ---
 function navigate(pageId) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     const targetPage = document.getElementById(`page-${pageId}`);
@@ -67,12 +60,11 @@ function toggleSidebar() {
     document.getElementById('sidebar').classList.toggle('open');
 }
 
-// --- 6. عرض الألوان والبحث (Grid & Search) ---
+// --- 6. عرض الألوان والبحث ---
 function renderGrid() {
     const grid = document.getElementById('color-grid');
     grid.innerHTML = '';
     
-    // قص الألوان عشان نعرض جزء منها بس في البداية
     const toRender = filteredColors.slice(0, displayedColorsCount);
     
     if (toRender.length === 0) {
@@ -95,13 +87,7 @@ function renderGrid() {
         grid.appendChild(card);
     });
     
-    // إظهار أو إخفاء زر "تحميل المزيد"
-    const loadMoreBtn = document.getElementById('load-more');
-    if (filteredColors.length > displayedColorsCount) {
-        loadMoreBtn.style.display = 'block';
-    } else {
-        loadMoreBtn.style.display = 'none';
-    }
+    document.getElementById('load-more').style.display = filteredColors.length > displayedColorsCount ? 'block' : 'none';
 }
 
 function loadMoreColors() {
@@ -111,15 +97,12 @@ function loadMoreColors() {
 
 function searchColor(query) {
     query = query.toLowerCase();
-    filteredColors = allColors.filter(c => 
-        c.code.toLowerCase().includes(query) || 
-        c.name.toLowerCase().includes(query)
-    );
+    filteredColors = allColors.filter(c => c.code.toLowerCase().includes(query) || c.name.toLowerCase().includes(query));
     displayedColorsCount = 50; 
     renderGrid();
 }
 
-// --- 7. صفحة التفاصيل والتركيبة (Detail View & Formula) ---
+// --- 7. صفحة التفاصيل والتركيبة ---
 function showDetail(color) {
     currentColor = color;
     currentQty = 1;
@@ -131,7 +114,6 @@ function showDetail(color) {
     document.getElementById('val-rgb').innerText = color.rgb;
     document.getElementById('val-cmyk').innerText = color.cmyk;
     
-    // إعادة ضبط أزرار الكمية
     document.querySelectorAll('.qty-btn').forEach((btn, i) => {
         if(i === 0) btn.classList.add('active');
         else btn.classList.remove('active');
@@ -169,18 +151,16 @@ function copyFormula() {
         text += `${i.c}: ${((i.p/100)*currentQty).toFixed(2)} KG (${i.p}%)\n`;
     });
     
-    // طريقة النسخ للموبايل
     const textarea = document.createElement('textarea');
     textarea.value = text;
     document.body.appendChild(textarea);
     textarea.select();
     document.execCommand('copy');
     document.body.removeChild(textarea);
-    
     alert(translations[currentLang].copy + ' ✅');
 }
 
-// --- 8. إدارة ملفات الـ PDF (IndexedDB) ---
+// --- 8. إدارة ملفات الـ PDF ---
 let db;
 
 function setupPDFManager() {
@@ -201,14 +181,11 @@ function setupPDFManager() {
     const dropZone = document.getElementById('drop-zone');
     const fileInput = document.getElementById('file-input');
     
-    // أحداث السحب والإفلات
     dropZone.addEventListener('dragover', e => { 
         e.preventDefault(); 
         dropZone.style.background = 'rgba(2,132,199,0.1)'; 
     });
-    
     dropZone.addEventListener('dragleave', () => dropZone.style.background = 'transparent');
-    
     dropZone.addEventListener('drop', e => {
         e.preventDefault(); 
         dropZone.style.background = 'transparent';
@@ -282,7 +259,83 @@ window.previewPDF = (id) => {
     const req = tx.objectStore("pdfs").get(id);
     req.onsuccess = () => {
         const blob = new Blob([req.result.data], { type: 'application/pdf' });
-        const url = URL.createObjectURL(blob);
-        window.open(url, '_blank');
+        window.open(URL.createObjectURL(blob), '_blank');
     };
 };
+
+// --- 9. المساعد الذكي AI ---
+function toggleAIChat() {
+    const chatBox = document.getElementById('ai-chat-box');
+    chatBox.style.display = chatBox.style.display === 'flex' ? 'none' : 'flex';
+}
+
+function handleAIKeyPress(e) {
+    if (e.key === 'Enter') sendAIMessage();
+}
+
+function saveAPIKey() {
+    const key = document.getElementById('api-key-input').value.trim();
+    if (key) {
+        localStorage.setItem('hayat_ai_key', key);
+        alert('تم حفظ المفتاح بنجاح! يمكنك بدء المحادثة الآن.');
+        document.getElementById('api-settings-modal').style.display = 'none';
+    }
+}
+
+async function sendAIMessage() {
+    const input = document.getElementById('ai-input');
+    const text = input.value.trim();
+    if (!text) return;
+
+    addMessage(text, 'user');
+    input.value = '';
+
+    const apiKey = localStorage.getItem('hayat_ai_key');
+    if (!apiKey) {
+        addMessage("الرجاء إدخال مفتاح API أولاً من الإعدادات.", 'bot');
+        document.getElementById('api-settings-modal').style.display = 'flex';
+        return;
+    }
+
+    const loadingMsg = addMessage("جاري التفكير...", 'bot loading');
+
+    try {
+        // تجهيز السياق مع جزء من الألوان كمرجع
+        const sampleColors = allColors.slice(0, 50).map(c => `${c.code}: ${c.name} (${c.cmyk})`).join(', ');
+        const prompt = `أنت مساعد ذكي في تطبيق لخلط أحبار البانتون. أجب باختصار وبالعامية المصرية أو العربية المبسطة. 
+        إليك بعض الألوان المتاحة كمرجع: ${sampleColors}. 
+        سؤال المستخدم: ${text}`;
+
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }]
+            })
+        });
+
+        const data = await response.json();
+        loadingMsg.remove();
+
+        if (data.candidates && data.candidates[0].content.parts[0].text) {
+            addMessage(data.candidates[0].content.parts[0].text, 'bot');
+        } else {
+            addMessage("معلش، حصلت مشكلة في الاتصال بالذكاء الاصطناعي. تأكد من صلاحية المفتاح.", 'bot');
+        }
+
+    } catch (error) {
+        loadingMsg.remove();
+        addMessage("خطأ في الاتصال. تأكد من اتصالك بالإنترنت.", 'bot');
+        console.error(error);
+    }
+}
+
+function addMessage(text, sender) {
+    const msgContainer = document.getElementById('ai-chat-messages');
+    const div = document.createElement('div');
+    div.className = `ai-msg ${sender}`;
+    div.textContent = text;
+    msgContainer.appendChild(div);
+    msgContainer.scrollTop = msgContainer.scrollHeight;
+    return div;
+}
