@@ -266,7 +266,6 @@ async function sendAIMessage() {
     
     const apiKey = localStorage.getItem('hayat_ai_key');
     
-    // لو مفيش مفتاح أو المفتاح فاضي، افتح النافذة وقف
     if (!apiKey || apiKey.trim() === '') { 
         addMessage("الرجاء إدخال مفتاح API أولاً من الإعدادات.", 'bot'); 
         document.getElementById('api-settings-modal').style.display = 'flex'; 
@@ -276,11 +275,11 @@ async function sendAIMessage() {
     const loading = addMessage("جاري التفكير...", 'bot loading');
     
     try {
-        const sampleColors = allColors.slice(0, 50).map(c => `${c.code}: ${c.name} (${c.cmyk})`).join(', ');
-        const prompt = `أنت مساعد ذكي في تطبيق لخلط أحبار البانتون. أجب باختصار وبالعامية المصرية أو العربية المبسطة. 
-        إليك بعض الألوان المتاحة كمرجع: ${sampleColors}. 
-        سؤال المستخدم: ${text}`;
+        // جلب عينة من الألوان لإعطائها كسياق للمساعد
+        const sampleColors = allColors.slice(0, 20).map(c => `${c.code}: ${c.name}`).join(', ');
+        const prompt = `أنت مساعد ذكي في تطبيق لخلط أحبار البانتون. أجب باختصار وبالعامية المصرية. الألوان المتاحة تتضمن: ${sampleColors}. سؤال المستخدم: ${text}`;
 
+        // استخدام المفتاح في الـ Header
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent`, {
             method: 'POST', 
             headers: { 
@@ -295,15 +294,20 @@ async function sendAIMessage() {
         const data = await res.json();
         loading.remove();
         
+        // التحقق من وجود الرد
         if(data.candidates && data.candidates[0].content.parts[0].text) {
             addMessage(data.candidates[0].content.parts[0].text, 'bot');
         } else {
-            addMessage("معلش، حصلت مشكلة في الاتصال بالذكاء الاصطناعي. تأكد من صلاحية المفتاح.", 'bot');
+            // إظهار رسالة الخطأ الحقيقية من جوجل
+            let errorMsg = "خطأ غير معروف";
+            if(data.error && data.error.message) {
+                errorMsg = data.error.message;
+            }
+            addMessage(`❌ خطأ من جوجل: ${errorMsg}`, 'bot');
         }
     } catch (error) { 
         loading.remove(); 
-        addMessage("خطأ في الاتصال. تأكد من اتصالك بالإنترنت.", 'bot'); 
-        console.error(error);
+        addMessage(`❌ خطأ في الاتصال: ${error.message}`, 'bot'); 
     }
 }
 
