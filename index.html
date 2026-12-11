@@ -2,107 +2,124 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Hayat | Dispensing Ink Pro</title>
     
-    <!-- Favicon & iOS Icon -->
     <link rel="icon" type="image/png" href="logo.png">
     <link rel="apple-touch-icon" href="logo.png">
 
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
+    <!-- Splash Screen (شاشة الترحيب) -->
+    <div id="splash-screen">
+        <div class="splash-content">
+            <img src="logo.png" alt="Hayat Logo" class="splash-logo">
+            <h1>Hayat Egypt 🇪🇬</h1>
+            <p>Dispensing Ink Pro</p>
+            <div class="loader"></div>
+        </div>
+    </div>
+
     <!-- Header -->
-    <header class="glass">
-        <div class="logo-container" onclick="navigate('home')">
-            <img src="logo.png" alt="Hayat Logo" class="brand-logo">
+    <header class="app-header">
+        <div class="brand-section">
+            <img src="logo.png" alt="Logo" class="brand-logo" onclick="navigate('home')">
             <div class="brand-text">
-                <span data-i18n="brand_sub">Dispensing Ink</span>
+                <div class="top-tag">Flexo Lab</div>
+                <h1>Dispensing Ink</h1>
+                <p data-i18n="brand_sub">قاعدة بيانات تركيبات أحبار البانتون — قسم الأحبار (حياة مصر)</p>
             </div>
         </div>
-        <div class="header-controls">
-            <button id="theme-toggle" class="icon-btn">🌙</button>
-            <select id="lang-select" class="icon-btn" style="padding: 5px; border-radius: 5px;">
-                <option value="ar">عربي</option>
-                <option value="en">EN</option>
-                <option value="tr">TR</option>
-            </select>
-            <button class="menu-btn icon-btn" onclick="toggleSidebar()">☰</button>
+        <div class="header-actions">
+            <button class="icon-btn" onclick="toggleSidebar()">☰</button>
         </div>
     </header>
 
-    <!-- Sidebar (Drawer) -->
-    <div id="sidebar" class="sidebar glass">
-        <button class="close-btn" onclick="toggleSidebar()">×</button>
-        <h2 data-i18n="menu">القائمة</h2>
+    <!-- Sidebar (القائمة الجانبية) -->
+    <div id="sidebar" class="sidebar">
+        <div class="sidebar-header">
+            <h2 data-i18n="menu">القائمة</h2>
+            <button class="close-btn" onclick="toggleSidebar()">×</button>
+        </div>
         <ul class="nav-links">
-            <li onclick="navigate('home'); toggleSidebar()"><span data-i18n="nav_home">الرئيسية</span></li>
-            <li onclick="navigate('pdf'); toggleSidebar()"><span data-i18n="nav_pdf">ملفات PDF</span></li>
-            <li onclick="navigate('info_solvent'); toggleSidebar()"><span data-i18n="nav_solvent">معلومات عن السولفنت</span></li>
-            <li onclick="navigate('info_flexo'); toggleSidebar()"><span data-i18n="nav_flexo">معلومات عن الفليكسو</span></li>
+            <li onclick="navigate('home'); toggleSidebar()">🏠 <span data-i18n="nav_home">الرئيسية</span></li>
+            <li onclick="navigate('pdf'); toggleSidebar()">📄 <span data-i18n="nav_pdf">ملفات PDF</span></li>
+            <li onclick="navigate('info_solvent'); toggleSidebar()">🧪 <span data-i18n="nav_solvent">معلومات عن السولفنت</span></li>
+            <li onclick="navigate('info_flexo'); toggleSidebar()">🖨️ <span data-i18n="nav_flexo">معلومات عن الفليكسو</span></li>
         </ul>
+        <div class="sidebar-footer">
+            <button id="theme-toggle" class="btn btn-outline" style="width: 100%; margin-bottom: 10px;">🌙 <span data-i18n="theme">الوضع الليلي</span></button>
+            <select id="lang-select" class="btn btn-outline" style="width: 100%;">
+                <option value="ar">عربي</option>
+                <option value="en">English</option>
+                <option value="tr">Türkçe</option>
+            </select>
+        </div>
     </div>
+    <div id="sidebar-overlay" class="overlay" onclick="toggleSidebar()"></div>
 
     <!-- Main Content -->
-    <main>
+    <main class="main-content">
+        
         <!-- Page: Home -->
         <section id="page-home" class="page active">
-            <div class="hero">
-                <h2 data-i18n="search_title">ابحث عن كود البانتون</h2>
-                <div class="search-wrapper">
-                    <input type="text" id="search-input" placeholder="..." autocomplete="off">
+            
+            <!-- أدوات (إضافة، استيراد، تصدير) -->
+            <div class="top-tools">
+                <button class="btn btn-primary" onclick="openAddModal()">
+                    <span>+</span> <span data-i18n="add_formula">إضافة تركيبة</span>
+                </button>
+                <div class="tools-group">
+                    <button class="btn btn-secondary" onclick="exportData()">
+                        ⬇️ <span data-i18n="export">تصدير</span>
+                    </button>
+                    <button class="btn btn-secondary" onclick="document.getElementById('import-file').click()">
+                        ⬆️ <span data-i18n="import">استيراد</span>
+                    </button>
+                    <input type="file" id="import-file" accept=".json" hidden onchange="importData(event)">
                 </div>
             </div>
-            <div id="color-grid" class="grid"></div>
-            <button id="load-more" class="btn btn-outline" style="display:none; margin: 20px auto; width: 200px;" onclick="loadMoreColors()" data-i18n="load_more">تحميل المزيد</button>
-        </section>
 
-        <!-- Page: Color Detail -->
-        <section id="page-detail" class="page">
-            <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
-            <div class="detail-container glass">
-                <div class="detail-header">
-                    <div id="detail-swatch" class="large-swatch"></div>
-                    <div class="detail-info">
-                        <h2 id="detail-code">Pantone 000 C</h2>
-                        <h3 id="detail-name">Color Name</h3>
-                        <div class="color-values">
-                            <p><strong>HEX:</strong> <span id="val-hex"></span></p>
-                            <p><strong>RGB:</strong> <span id="val-rgb"></span></p>
-                            <p><strong>CMYK:</strong> <span id="val-cmyk"></span></p>
-                        </div>
-                    </div>
-                </div>
-                <div class="formula-section">
-                    <div class="formula-header">
-                        <h3 data-i18n="ink_formula">تركيب الحبر</h3>
-                        <div class="qty-selector">
-                            <button class="qty-btn active" onclick="setQty(1, this)">1 KG</button>
-                            <button class="qty-btn" onclick="setQty(5, this)">5 KG</button>
-                            <button class="qty-btn" onclick="setQty(10, this)">10 KG</button>
-                            <button class="qty-btn" onclick="setQty(20, this)">20 KG</button>
-                        </div>
-                    </div>
-                    <table class="formula-table">
-                        <thead><tr><th data-i18n="th_ink">المكوّن</th><th data-i18n="th_pct">النسبة %</th><th data-i18n="th_qty">الكمية</th></tr></thead>
-                        <tbody id="formula-body"></tbody>
-                    </table>
-                    <div class="action-buttons">
-                        <button class="btn btn-primary" onclick="copyFormula()" data-i18n="copy">📋 نسخ</button>
-                        <button class="btn btn-outline" onclick="window.print()" data-i18n="print">🖨️ طباعة</button>
-                    </div>
+            <!-- البحث -->
+            <div class="search-container">
+                <div class="search-box">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="search-input" placeholder="ابحث عن كود البانتون..." autocomplete="off">
                 </div>
             </div>
+
+            <!-- الفلاتر (التصنيفات) -->
+            <div class="filter-chips" id="filter-chips">
+                <button class="chip active" onclick="filterCategory('all', this)" data-i18n="filter_all">الكل</button>
+                <button class="chip" onclick="filterCategory('blue', this)" data-i18n="filter_blue">أزرق وتركواز</button>
+                <button class="chip" onclick="filterCategory('green', this)" data-i18n="filter_green">أخضر</button>
+                <button class="chip" onclick="filterCategory('red_orange', this)" data-i18n="filter_red">أحمر وبرتقالي</button>
+                <button class="chip" onclick="filterCategory('yellow', this)" data-i18n="filter_yellow">أصفر وذهبي</button>
+            </div>
+
+            <!-- قائمة الألوان -->
+            <div class="list-header">
+                <span data-i18n="pantone_list">قائمة أكواد البانتون</span>
+                <span id="color-count" class="badge">0</span>
+            </div>
+            
+            <div id="color-list" class="color-list">
+                <!-- يتم توليد القائمة هنا بواسطة JS -->
+            </div>
+            <button id="load-more" class="btn btn-outline" style="display:none; margin: 20px auto; width: 100%;" onclick="loadMoreColors()" data-i18n="load_more">تحميل المزيد</button>
         </section>
 
         <!-- Page: PDF Manager -->
         <section id="page-pdf" class="page">
-            <h2 data-i18n="pdf_title">إدارة الملفات</h2>
-            <div id="drop-zone" class="drop-zone glass">
-                <p data-i18n="drag_drop">اسحب وأفلت ملفات PDF هنا أو تصفح</p>
-                <input type="file" id="file-input" accept="application/pdf" multiple hidden>
+            <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
+            <h2 class="page-title" data-i18n="pdf_title">إدارة ملفات الـ PDF</h2>
+            <div id="drop-zone" class="drop-zone">
+                <p data-i18n="drag_drop">اسحب وأفلت ملفات PDF هنا أو</p>
                 <button class="btn btn-primary" onclick="document.getElementById('file-input').click()" data-i18n="browse">تصفح الملفات</button>
+                <input type="file" id="file-input" accept="application/pdf" multiple hidden>
             </div>
             <div id="pdf-list" class="pdf-list"></div>
         </section>
@@ -110,7 +127,7 @@
         <!-- Page: Info Solvent -->
         <section id="page-info_solvent" class="page">
             <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
-            <div class="info-content glass">
+            <div class="info-card">
                 <h2 data-i18n="nav_solvent">معلومات عن أحبار السولفنت</h2>
                 <p id="solvent-text"></p>
             </div>
@@ -119,41 +136,81 @@
         <!-- Page: Info Flexo -->
         <section id="page-info_flexo" class="page">
             <button class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
-            <div class="info-content glass">
+            <div class="info-card">
                 <h2 data-i18n="nav_flexo">معلومات عن طباعة الفليكسو</h2>
                 <p id="flexo-text"></p>
             </div>
         </section>
+
     </main>
 
-    <!-- AI Chat Elements -->
-    <div id="ai-chat-btn" class="ai-chat-btn" onclick="toggleAIChat()">🤖</div>
+    <!-- Bottom Sheet (تفاصيل اللون) -->
+    <div id="bottom-sheet" class="bottom-sheet">
+        <div class="sheet-drag-handle" onclick="closeDetail()"></div>
+        <div class="sheet-header">
+            <h2 id="detail-code">PANTONE 000 C</h2>
+            <button class="close-sheet" onclick="closeDetail()">×</button>
+        </div>
+        
+        <div id="detail-color-box" class="detail-color-box">
+            <div class="hex-badge" id="val-hex">#000000</div>
+            <div class="pms-badge">PMS Reference</div>
+            <div class="color-name-ar" id="detail-name">اسم اللون</div>
+        </div>
 
+        <div class="detail-values">
+            <div class="val-item"><span>RGB</span><strong id="val-rgb"></strong></div>
+            <div class="val-item"><span>CMYK</span><strong id="val-cmyk"></strong></div>
+        </div>
+
+        <div class="formula-section">
+            <div class="formula-header">
+                <h3 data-i18n="ink_formula">تركيب الحبر</h3>
+                <div class="qty-selector">
+                    <button class="qty-btn active" onclick="setQty(1, this)">1 KG</button>
+                    <button class="qty-btn" onclick="setQty(5, this)">5 KG</button>
+                    <button class="qty-btn" onclick="setQty(10, this)">10 KG</button>
+                </div>
+            </div>
+            <table class="formula-table">
+                <thead><tr><th data-i18n="th_ratio">النسبة</th><th data-i18n="th_ink">الحبر (Ink)</th><th data-i18n="th_qty">الكمية</th></tr></thead>
+                <tbody id="formula-body"></tbody>
+            </table>
+            <div class="sheet-actions">
+                <button class="btn btn-primary" onclick="copyFormula()">📋 <span data-i18n="copy">نسخ التركيبة</span></button>
+                <button class="btn btn-secondary" onclick="alert('ميزة التعديل ستتوفر قريباً')">⚙️ <span data-i18n="edit">تعديل / معايرة</span></button>
+            </div>
+        </div>
+    </div>
+    <div id="sheet-overlay" class="overlay" onclick="closeDetail()"></div>
+
+    <!-- AI Chat -->
+    <div id="ai-chat-btn" class="ai-chat-btn" onclick="toggleAIChat()">🤖</div>
     <div id="ai-chat-box" class="ai-chat-box">
         <div class="ai-chat-header">
             <h3>🤖 مساعد Hayat الذكي</h3>
             <button onclick="toggleAIChat()">×</button>
         </div>
         <div id="ai-chat-messages" class="ai-chat-messages">
-            <div class="ai-msg bot">أهلاً بك! أنا مساعدك الذكي للألوان والبانتونات. اسألني أي حاجة، مثلاً: "عايز لون أزرق مناسب لعلب الكرتون" أو "إيه تركيب البانتون 186 C؟"</div>
+            <div class="ai-msg bot">أهلاً بك! أنا مساعدك الذكي للألوان والبانتونات. اسألني أي حاجة!</div>
         </div>
         <div class="ai-chat-input">
-            <input type="text" id="ai-input" placeholder="اكتب سؤالك هنا..." onkeypress="handleAIKeyPress(event)">
+            <input type="text" id="ai-input" placeholder="اكتب سؤالك..." onkeypress="handleAIKeyPress(event)">
             <button onclick="sendAIMessage()">إرسال</button>
         </div>
     </div>
 
+    <!-- Modal for API Key -->
     <div id="api-settings-modal" class="api-modal">
-        <div class="api-modal-content glass">
+        <div class="api-modal-content">
             <h3>إعدادات الذكاء الاصطناعي</h3>
-            <p>لتفعيل المساعد، أدخل مفتاح API الخاص بـ Google Gemini.</p>
+            <p>أدخل مفتاح API الخاص بـ Google Gemini لتفعيل المساعد.</p>
             <input type="password" id="api-key-input" placeholder="أدخل الـ API Key هنا...">
             <button class="btn btn-primary" onclick="saveAPIKey()">حفظ المفتاح</button>
-            <button class="btn btn-outline" onclick="document.getElementById('api-settings-modal').style.display='none'">إغلاق</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('api-settings-modal').style.display='none'">إغلاق</button>
         </div>
     </div>
 
-    <!-- Scripts -->
     <script src="data.js"></script>
     <script src="app.js"></script>
 </body>
