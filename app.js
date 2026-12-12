@@ -6,26 +6,39 @@ let displayedColorsCount = 50;
 let filteredColors = [...allColors];
 let currentCategory = 'all';
 
-// --- 2. نظام الصلاحيات (Security & Roles) ---
+// --- 2. دوال مساعدة (Security) ---
+function escapeHTML(str) {
+    if (!str) return '';
+    return String(str).replace(/[&<>'"]/g, 
+        tag => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            "'": '&#39;',
+            '"': '&quot;'
+        }[tag]));
+}
+
+// --- 3. نظام الصلاحيات ---
 const ADMIN_USER = "admin";
-const ADMIN_PASS = "1234";
+const ADMIN_PASS = "1234"; // Hardcoded for demo. In production, use a backend.
 
 function checkAuth() {
     const role = localStorage.getItem('hayat_role');
     const loginOverlay = document.getElementById('login-overlay');
+    const htmlEl = document.documentElement;
     
     if (role === 'admin') {
-        document.body.classList.add('is-admin');
+        htmlEl.classList.add('is-admin');
         const badge = document.getElementById('user-role-badge');
-        if(badge) { badge.innerText = 'مدير النظام'; badge.style.color = 'var(--accent)'; }
+        if(badge) { badge.innerText = 'مدير النظام'; badge.style.color = 'var(--accent-light)'; }
         if(loginOverlay) loginOverlay.style.display = 'none';
     } else if (role === 'user') {
-        document.body.classList.remove('is-admin');
+        htmlEl.classList.remove('is-admin');
         const badge = document.getElementById('user-role-badge');
         if(badge) { badge.innerText = 'موظف / فني'; badge.style.color = 'var(--text-muted)'; }
         if(loginOverlay) loginOverlay.style.display = 'none';
     } else {
-        // No role -> Show Login
         if(loginOverlay) loginOverlay.style.display = 'flex';
     }
 }
@@ -38,7 +51,7 @@ function handleLogin() {
         localStorage.setItem('hayat_role', 'admin');
         checkAuth();
     } else {
-        alert("بيانات الدخول غير صحيحة! (admin / 1234)");
+        alert("بيانات الدخول غير صحيحة!");
     }
 }
 
@@ -52,7 +65,7 @@ function handleLogout() {
     window.location.reload();
 }
 
-// --- 3. التشغيل الأولي وإصلاح رسالة الترحيب ---
+// --- 4. التشغيل الأولي ---
 window.addEventListener('load', () => {
     // إخفاء شاشة الترحيب
     const splash = document.getElementById('splash-screen');
@@ -61,21 +74,17 @@ window.addEventListener('load', () => {
         setTimeout(() => splash.style.display = 'none', 500);
     }
 
+    // تطبيق الثيم
+    if (currentTheme === 'light') document.documentElement.classList.add('light-mode');
+    updateThemeIcon();
+
     checkAuth();
     
-    // إصلاح رسالة الترحيب (دائماً تظهر عند فتح التطبيق)
+    // رسالة الترحيب
     const chatMessages = document.getElementById('ai-chat-messages');
     if (chatMessages) {
-        chatMessages.innerHTML = `
-            <div class="ai-msg bot">
-                أهلاً بك! أنا مساعدك الذكي. يمكنك سؤالي شفهياً، أو تصوير لون لأخبرك بأقرب كود بانتون له.
-            </div>
-        `;
+        chatMessages.innerHTML = `<div class="ai-msg bot">أهلاً بك! أنا مساعدك الذكي. يمكنك سؤالي شفهياً، أو تصوير لون لأخبرك بأقرب كود بانتون له.</div>`;
     }
-
-    // تفعيل الثيم
-    if (currentTheme === 'light') document.body.classList.add('light-mode');
-    updateThemeIcon();
 
     renderList();
     setupPDFManager();
@@ -83,9 +92,9 @@ window.addEventListener('load', () => {
     document.getElementById('search-input').addEventListener('input', (e) => searchColor(e.target.value));
 });
 
-// --- 4. الوضع الليلي والنهاري ---
+// --- 5. الوضع الليلي ---
 function toggleTheme() {
-    const isLight = document.body.classList.toggle('light-mode');
+    const isLight = document.documentElement.classList.toggle('light-mode');
     localStorage.setItem('hayat_theme', isLight ? 'light' : 'dark');
     updateThemeIcon();
 }
@@ -93,17 +102,16 @@ function toggleTheme() {
 function updateThemeIcon() {
     const btn = document.getElementById('theme-toggle');
     if(!btn) return;
-    if (document.body.classList.contains('light-mode')) {
-        btn.innerHTML = '🌙 <span>الوضع الليلي</span>';
+    if (document.documentElement.classList.contains('light-mode')) {
+        btn.innerHTML = '🌙 <span>التبديل للوضع الليلي</span>';
     } else {
-        btn.innerHTML = '☀️ <span>الوضع النهاري</span>';
+        btn.innerHTML = '☀️ <span>التبديل للوضع النهاري</span>';
     }
 }
 
-// --- 5. التنقل (مع حماية صفحة PDF) ---
+// --- 6. التنقل ---
 function navigate(pageId) {
-    // منع الموظف من فتح صفحة PDF برمجياً
-    if (pageId === 'pdf' && !document.body.classList.contains('is-admin')) {
+    if (pageId === 'pdf' && !document.documentElement.classList.contains('is-admin')) {
         alert("عذراً، هذه الصفحة مخصصة للمدير فقط.");
         return;
     }
@@ -119,7 +127,7 @@ function toggleSidebar() {
     document.getElementById('sidebar-overlay').classList.toggle('active');
 }
 
-// --- 6. عرض القائمة والبحث ---
+// --- 7. عرض القائمة والبحث ---
 function renderList() {
     const list = document.getElementById('color-list');
     if(!list) return;
@@ -137,20 +145,39 @@ function renderList() {
         return;
     }
     
+    const fragment = document.createDocumentFragment();
     toRender.forEach(color => {
         const item = document.createElement('div');
         item.className = 'color-item';
+        item.setAttribute('tabindex', '0');
         item.onclick = () => showDetail(color);
-        item.innerHTML = `
-            <div class="item-info">
-                <div class="item-code">PANTONE ${color.code}</div>
-                <div class="item-name-ar">${color.name}</div>
-            </div>
-            <div class="item-swatch" style="background:${color.hex}"></div>
-        `;
-        list.appendChild(item);
+        item.onkeydown = (e) => { if(e.key === 'Enter') showDetail(color); };
+        
+        // Safe DOM creation
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'item-info';
+        
+        const codeDiv = document.createElement('div');
+        codeDiv.className = 'item-code';
+        codeDiv.textContent = `PANTONE ${color.code}`;
+        
+        const nameDiv = document.createElement('div');
+        nameDiv.className = 'item-name-ar';
+        nameDiv.textContent = color.name;
+        
+        infoDiv.appendChild(codeDiv);
+        infoDiv.appendChild(nameDiv);
+        
+        const swatch = document.createElement('div');
+        swatch.className = 'item-swatch';
+        swatch.style.background = color.hex;
+        
+        item.appendChild(infoDiv);
+        item.appendChild(swatch);
+        fragment.appendChild(item);
     });
     
+    list.appendChild(fragment);
     document.getElementById('load-more').style.display = displayData.length > displayedColorsCount ? 'block' : 'none';
 }
 
@@ -171,7 +198,7 @@ function filterCategory(cat, btn) {
     renderList();
 }
 
-// --- 7. صفحة التفاصيل والتركيبة ---
+// --- 8. التفاصيل والتركيبة ---
 function showDetail(color) {
     currentColor = color;
     currentQty = 1;
@@ -194,7 +221,6 @@ function showDetail(color) {
     });
     
     updateFormula();
-    
     document.getElementById('bottom-sheet').classList.add('open');
     document.getElementById('sheet-overlay').classList.add('active');
 }
@@ -214,28 +240,82 @@ function setQty(qty, btn) {
 function updateFormula() {
     const tbody = document.getElementById('formula-body');
     tbody.innerHTML = '';
+    
+    let totalPct = 0;
+    let html = '';
+    
     currentColor.formula.forEach(item => {
+        totalPct += item.p;
         const weight = (item.p / 100) * currentQty;
-        tbody.innerHTML += `<tr><td>${item.p}%</td><td><strong>${item.c}</strong></td><td>${weight.toFixed(2)} KG</td></tr>`;
+        html += `<tr>
+            <td>${item.p}%</td>
+            <td><strong>${escapeHTML(item.c)}</strong></td>
+            <td>${weight.toFixed(2)} KG</td>
+        </tr>`;
     });
+    
+    tbody.innerHTML = html;
+    
+    // Warning if percentages don't sum to 100
+    const warningEl = document.getElementById('formula-warning');
+    if (Math.abs(totalPct - 100) > 0.1) {
+        warningEl.style.display = 'block';
+    } else {
+        warningEl.style.display = 'none';
+    }
 }
 
 function copyFormula() {
     let text = `PANTONE: ${currentColor.code}\nQty: ${currentQty} KG\n---\n`;
     currentColor.formula.forEach(i => text += `${i.c}: ${((i.p/100)*currentQty).toFixed(2)} KG (${i.p}%)\n`);
-    navigator.clipboard.writeText(text).then(() => alert('تم النسخ بنجاح!'));
+    
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text)
+            .then(() => alert('تم النسخ بنجاح!'))
+            .catch(() => alert('فشل النسخ، يرجى المحاولة يدوياً.'));
+    } else {
+        // Fallback
+        const textArea = document.createElement("textarea");
+        textArea.value = text;
+        document.body.appendChild(textArea);
+        textArea.select();
+        try { document.execCommand('copy'); alert('تم النسخ!'); } 
+        catch (err) { alert('فشل النسخ'); }
+        document.body.removeChild(textArea);
+    }
 }
 
-// --- 8. الأدوات (للمدير فقط) ---
+// --- 9. الأدوات (للمدير) ---
 function exportData() {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(allColors));
     const a = document.createElement('a');
-    a.href = dataStr; a.download = "hayat_pantones.json";
+    a.href = dataStr; a.download = "hayat_pantones_backup.json";
     document.body.appendChild(a); a.click(); a.remove();
 }
-function importData(e) { alert('سيتم تفعيل الاستيراد قريباً'); }
 
-// --- 9. إدارة PDF ---
+function importData(event) {
+    const file = event.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            const imported = JSON.parse(e.target.result);
+            if(Array.isArray(imported) && imported.length > 0) {
+                allColors = imported;
+                filteredColors = [...allColors];
+                renderList();
+                alert('تم استيراد البيانات بنجاح!');
+            } else {
+                alert('ملف غير صالح.');
+            }
+        } catch(err) {
+            alert('خطأ في قراءة الملف.');
+        }
+    };
+    reader.readAsText(file);
+}
+
+// --- 10. إدارة PDF ---
 let db;
 function setupPDFManager() {
     const request = indexedDB.open("HayatPDFs", 1);
@@ -244,6 +324,8 @@ function setupPDFManager() {
         if (!db.objectStoreNames.contains("pdfs")) db.createObjectStore("pdfs", { keyPath: "id", autoIncrement: true });
     };
     request.onsuccess = e => { db = e.target.result; loadPDFs(); };
+    request.onerror = e => console.error("IndexedDB error", e);
+    
     document.getElementById('file-input')?.addEventListener('change', e => handleFiles(e.target.files));
 }
 
@@ -266,12 +348,35 @@ function loadPDFs() {
     list.innerHTML = '';
     db.transaction("pdfs", "readonly").objectStore("pdfs").getAll().onsuccess = (e) => {
         e.target.result.forEach(file => {
-            list.innerHTML += `<div class="pdf-item"><h4>📄 ${file.name}</h4><span>${file.size}</span></div>`;
+            const item = document.createElement('div');
+            item.className = 'pdf-item';
+            
+            const title = document.createElement('span');
+            title.textContent = `📄 ${file.name} (${file.size})`;
+            title.style.fontWeight = 'bold';
+            title.style.fontSize = '13px';
+            
+            const actions = document.createElement('div');
+            
+            const delBtn = document.createElement('button');
+            delBtn.innerHTML = '🗑️';
+            delBtn.onclick = () => {
+                if(confirm('حذف الملف؟')) {
+                    const tx = db.transaction("pdfs", "readwrite");
+                    tx.objectStore("pdfs").delete(file.id);
+                    tx.oncomplete = () => loadPDFs();
+                }
+            };
+            
+            actions.appendChild(delBtn);
+            item.appendChild(title);
+            item.appendChild(actions);
+            list.appendChild(item);
         });
     };
 }
 
-// --- 10. الذكاء الاصطناعي والصوت ---
+// --- 11. الذكاء الاصطناعي والصوت ---
 let currentImageBase64 = null, currentImageMime = null, recognition = null, isRecording = false;
 
 function toggleAIChat() {
@@ -279,14 +384,19 @@ function toggleAIChat() {
     chatBox.style.display = chatBox.style.display === 'flex' ? 'none' : 'flex';
 }
 
-function handleAIKeyPress(e) { if (e.key === 'Enter') sendAIMessage(); }
+function handleAIKeyPress(e) { 
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendAIMessage(); 
+    }
+}
 
 function saveAPIKey() {
     const key = document.getElementById('api-key-input').value.trim();
     if (key) { 
         localStorage.setItem('hayat_ai_key_sec', btoa(key)); 
         document.getElementById('api-settings-modal').style.display = 'none'; 
-        alert('تم حفظ المفتاح بنجاح!'); 
+        alert('تم حفظ المفتاح.'); 
     }
 }
 
@@ -302,11 +412,15 @@ function handleImageCapture(event) {
     const reader = new FileReader();
     reader.onload = function(e) {
         const img = new Image();
+        img.onerror = () => addMessage("❌ خطأ في قراءة الصورة.", 'bot');
         img.onload = function() {
             const canvas = document.createElement('canvas');
+            // Resize only if larger than 600, don't upscale
             const MAX_WIDTH = 600;
-            const scale = MAX_WIDTH / img.width;
-            canvas.width = MAX_WIDTH; canvas.height = img.height * scale;
+            const scale = Math.min(1, MAX_WIDTH / img.width);
+            canvas.width = img.width * scale; 
+            canvas.height = img.height * scale;
+            
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             
@@ -331,6 +445,7 @@ function getClosestColors(targetHex, topCount = 3) {
     const targetRgb = hexToRgb(targetHex);
     if(!targetRgb) return [];
 
+    // Euclidean distance (approximate)
     const distances = allColors.map(color => {
         const cRgb = hexToRgb(color.hex);
         if(!cRgb) return { color, dist: 999999 };
@@ -345,7 +460,7 @@ function getClosestColors(targetHex, topCount = 3) {
 async function analyzeColorFromImage() {
     const apiKey = getAPIKey();
     if (!apiKey) {
-        addMessage("لا يمكن تحليل الصورة بدون مفتاح API.", 'bot');
+        addMessage("لا يمكن تحليل الصورة بدون مفتاح API. (للمدير)", 'bot');
         return;
     }
     
@@ -371,11 +486,12 @@ async function analyzeColorFromImage() {
                 const extractedHex = hexMatch[0];
                 const closest = getClosestColors(extractedHex, 3);
                 
-                let matchHtml = `<div>تم استخراج اللون <strong>${extractedHex}</strong>.<br>أقرب أكواد بانتون:</div><br>`;
+                let matchHtml = `<div>اللون المستخرج: <strong>${extractedHex}</strong><br>أقرب أكواد:</div><br>`;
                 closest.forEach(c => {
-                    matchHtml += `<div class="match-card" onclick="showDetailFromChat('${c.code}')">
-                        <div class="match-color" style="background:${c.hex}"></div>
-                        <div><strong>PANTONE ${c.code}</strong> - ${c.name}</div>
+                    // XSS Fix: using escapeHTML and onclick via data attribute
+                    matchHtml += `<div class="match-card" data-code="${escapeHTML(c.code)}" onclick="showDetailFromChat(this.dataset.code)">
+                        <div class="match-color" style="background:${escapeHTML(c.hex)}"></div>
+                        <div><strong>PANTONE ${escapeHTML(c.code)}</strong> - ${escapeHTML(c.name)}</div>
                     </div>`;
                 });
                 addMessage(matchHtml, 'bot', true);
@@ -430,11 +546,17 @@ function startVoiceInput() {
 }
 
 function parseVoiceCommand(text) {
-    const pantoneMatch = text.match(/(\d{3,4})\s*([A-Za-z]?)/); 
+    // Look for exact patterns: "5 kilo 213" or "Pantone 300 C" or "احسبلي 5 كيلو من 3265 سي"
     const qtyMatch = text.match(/(\d+)\s*(كيلو|كجم|كج|kg|kilo)/i);
-
+    const pantoneMatch = text.match(/(?:بانتون|pantone|كود)?\s*(\d{3,4})\s*([A-Za-z]?)/i); 
+    
     if (pantoneMatch) {
-        const color = allColors.find(c => c.code.includes(pantoneMatch[1]));
+        const codeToFind = pantoneMatch[1] + (pantoneMatch[2] ? ' ' + pantoneMatch[2].toUpperCase() : '');
+        
+        // Exact match or very close match
+        const color = allColors.find(c => c.code.toUpperCase() === codeToFind || c.code.includes(pantoneMatch[1]));
+        
+        // Prevent matching "5 kilo" as Pantone 5 if no color found
         if (color) {
             let qty = 1;
             if (qtyMatch) qty = parseInt(qtyMatch[1]);
@@ -454,6 +576,7 @@ function parseVoiceCommand(text) {
             return;
         }
     }
+    // Fallback to AI if not a direct command
     sendAIMessage();
 }
 
@@ -466,7 +589,7 @@ async function sendAIMessage() {
     input.value = '';
     
     const apiKey = getAPIKey();
-    if (!apiKey) { addMessage("الرجاء إدخال مفتاح API أولاً.", 'bot'); return; }
+    if (!apiKey) { addMessage("الرجاء إدخال مفتاح API أولاً (للمدير).", 'bot'); return; }
     
     const loading = addMessage("جاري التفكير...", 'bot loading');
     
@@ -497,8 +620,8 @@ function addMessage(content, sender, isHtml = false) {
     if(!msgContainer) return null;
     const div = document.createElement('div');
     div.className = `ai-msg ${sender}`;
-    if(isHtml) div.innerHTML = content;
-    else div.textContent = content;
+    if(isHtml) div.innerHTML = content; // Only for trusted internal HTML
+    else div.textContent = content; // Safe for user input
     msgContainer.appendChild(div);
     msgContainer.scrollTop = msgContainer.scrollHeight;
     return div;
