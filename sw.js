@@ -1,7 +1,7 @@
-const CACHE_NAME = 'hayat-ink-pro-v16'; // تم تحديث الإصدار لإجبار المتصفح على التحديث
+const CACHE_NAME = 'hayat-ink-pro-v17'; // تحديث إجباري
 
 const ASSETS_TO_CACHE = [
-    './', './index.html', './style.css', './app.js', './data.js', './manifest.json', './icon.png', './icon.png.PNG', './logo.png'
+    './', './index.html', './style.css', './app.js', './data.js', './manifest.json', './icon.png', './icon.png.PNG'
 ];
 
 self.addEventListener('install', (event) => {
