@@ -241,10 +241,11 @@ async function sendAI() {
   if (!url) return addMsg('المساعد غير مُفعّل: يحتاج المدير لإدخال رابط السيرفر الوسيط.', 'bot');
   const wait = addMsg('...', 'bot');
   try {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: text, lang }) });
-    if (!r.ok) throw new Error(r.status);
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: text, lang, inks: [...new Set(allColors.flatMap(c => c.formula.map(i => i.c)))].slice(0, 60) }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
     wait.textContent = (await r.json()).text || 'لا توجد إجابة.';
-  } catch { wait.textContent = 'تعذّر الاتصال بالمساعد.'; }
+    if (/(بانتون|pantone)/i.test(text)) addMsg('⚠️ تركيبة تقديرية غير معتمدة. جرّبها في المعمل قبل الإنتاج.', 'bot');
+  } catch (e) { wait.textContent = 'تعذّر الاتصال بالمساعد (' + e.message + ')'; }
 }
 $('#send-btn').addEventListener('click', sendAI);
 $('#ai-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) sendAI(); });
@@ -252,7 +253,7 @@ $('#ai-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isC
 // أوامر صوتية: لازم كلمة "بانتون/pantone" أو "P." قبل الرقم، وتطابق تام للكود
 function parseVoice(text) {
   const m = text.match(/(?:بانتون|pantone|p\.?)\s*(\d{3,4})/i); if (!m) return false;
-  const c = allColors.find(x => (x.code.match(/\d+/) || [])[0] === m[1]); if (!c) { addMsg(`لم أجد البانتون ${m[1]}.`, 'bot'); return true; }
+  const c = allColors.find(x => (x.code.match(/\d+/) || [])[0] === m[1]); if (!c) return false;
   const q = text.match(/(\d+)\s*(كيلو|كجم|كج|kg|kilo)/i); const n = q ? +q[1] : 1;
   showDetail(c, n); addMsg(`تم فتح ${c.code} بكمية ${n} كجم.`, 'bot'); toggleAI(false); return true;
 }
