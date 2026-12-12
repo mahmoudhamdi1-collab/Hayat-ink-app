@@ -1,628 +1,316 @@
-// --- 1. المتغيرات الأساسية ---
-let currentTheme = localStorage.getItem('hayat_theme') || 'dark';
-let currentColor = null;
-let currentQty = 1;
-let displayedColorsCount = 50;
-let filteredColors = [...allColors];
-let currentCategory = 'all';
+'use strict';
+// ===== الحالة =====
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const store = {
+  get: (k, d = null) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+  del: k => { try { localStorage.removeItem(k); } catch {} }
+};
+let lang = store.get('hayat_lang', 'ar');
+let allColors = [], filtered = [], category = 'all', shown = 50, current = null, qty = 1;
+const t = k => (I18N[lang] && I18N[lang][k]) || I18N.ar[k] || k;
 
-// --- 2. دوال مساعدة (Security) ---
-function escapeHTML(str) {
-    if (!str) return '';
-    return String(str).replace(/[&<>'"]/g, 
-        tag => ({
-            '&': '&amp;',
-            '<': '&lt;',
-            '>': '&gt;',
-            "'": '&#39;',
-            '"': '&quot;'
-        }[tag]));
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toast.id); toast.id = setTimeout(() => el.classList.remove('show'), 2500);
 }
 
-// --- 3. نظام الصلاحيات ---
-const ADMIN_USER = "admin";
-const ADMIN_PASS = "1234"; // Hardcoded for demo. In production, use a backend.
+// ===== الدمج مع بيانات الأدمن المستوردة =====
+function loadColors() {
+  let custom = [];
+  try { custom = JSON.parse(store.get('hayat_custom', '[]')); } catch {}
+  const map = new Map(baseColors.map(c => [c.code, c]));
+  custom.filter(validColor).forEach(c => map.set(c.code, { ...c, sum: formulaSum(c) }));
+  allColors = [...map.values()];
+}
+function validColor(c) {
+  return c && typeof c.code === 'string' && typeof c.name === 'string' && /^#[0-9a-f]{6}$/i.test(c.hex) &&
+    Array.isArray(c.formula) && c.formula.length && c.formula.every(i => typeof i.c === 'string' && Number.isFinite(i.p) && i.p >= 0);
+}
 
+// ===== اللغة =====
+function applyLang() {
+  document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  $$('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+  $$('[data-i18n-ph]').forEach(el => el.placeholder = t(el.dataset.i18nPh));
+  $('#lang-select').value = lang;
+  buildChips(); updateThemeBtn(); updateRole(); renderList();
+  $('#ai-msgs').replaceChildren(); addMsg(lang === 'ar' ? 'أهلاً بك! اسألني، أو صوّر لوناً لأعرض أقرب أكواد بانتون له.' : lang === 'tr' ? 'Hoş geldiniz! Bir soru sorun veya rengi fotoğraflayın.' : 'Welcome! Ask me a question or photograph a color to find the closest Pantone codes.', 'bot');
+}
+
+// ===== الصلاحيات (واجهة فقط، ليست حماية حقيقية) =====
+async function sha256(s) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hayat:' + s));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
 function checkAuth() {
-    const role = localStorage.getItem('hayat_role');
-    const loginOverlay = document.getElementById('login-overlay');
-    const htmlEl = document.documentElement;
-    
-    if (role === 'admin') {
-        htmlEl.classList.add('is-admin');
-        const badge = document.getElementById('user-role-badge');
-        if(badge) { badge.innerText = 'مدير النظام'; badge.style.color = 'var(--accent-light)'; }
-        if(loginOverlay) loginOverlay.style.display = 'none';
-    } else if (role === 'user') {
-        htmlEl.classList.remove('is-admin');
-        const badge = document.getElementById('user-role-badge');
-        if(badge) { badge.innerText = 'موظف / فني'; badge.style.color = 'var(--text-muted)'; }
-        if(loginOverlay) loginOverlay.style.display = 'none';
-    } else {
-        if(loginOverlay) loginOverlay.style.display = 'flex';
-    }
+  const role = store.get('hayat_role');
+  document.body.classList.toggle('is-admin', role === 'admin');
+  $('#login').hidden = !!role;
+  if (!role) $('#login-hint').textContent = store.get('hayat_pin') ? '' : 'أول دخول كمدير: اختر كلمة مرور (6 أحرف على الأقل).';
+  updateRole();
 }
-
-function handleLogin() {
-    const user = document.getElementById('login-user').value.trim();
-    const pass = document.getElementById('login-pass').value.trim();
-    
-    if (user === ADMIN_USER && pass === ADMIN_PASS) {
-        localStorage.setItem('hayat_role', 'admin');
-        checkAuth();
-    } else {
-        alert("بيانات الدخول غير صحيحة!");
-    }
+function updateRole() {
+  const r = store.get('hayat_role'); $('#role-badge').textContent = r === 'admin' ? t('admin') : r ? t('staff') : '';
 }
+$('#login-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const u = $('#login-user').value.trim(), p = $('#login-pass').value;
+  const saved = store.get('hayat_pin');
+  if (!saved) {
+    if (p.length < 6) return toast('كلمة المرور قصيرة (6 أحرف على الأقل)');
+    store.set('hayat_pin', await sha256(p)); store.set('hayat_role', 'admin');
+  } else if (u === 'admin' && await sha256(p) === saved) store.set('hayat_role', 'admin');
+  else return toast('بيانات الدخول غير صحيحة');
+  $('#login-pass').value = ''; checkAuth();
+});
+$('#login-user-btn').addEventListener('click', () => { store.set('hayat_role', 'user'); checkAuth(); });
+$('#logout-btn').addEventListener('click', () => { store.del('hayat_role'); location.reload(); });
 
-function loginAsUser() {
-    localStorage.setItem('hayat_role', 'user');
-    checkAuth();
+// ===== الثيم والقائمة والتنقل =====
+function updateThemeBtn() { $('#theme-btn').textContent = document.documentElement.classList.contains('light') ? t('to_dark') : t('to_light'); }
+$('#theme-btn').addEventListener('click', () => {
+  const l = document.documentElement.classList.toggle('light'); store.set('hayat_theme', l ? 'light' : 'dark');
+  $('meta[name=theme-color]').content = l ? '#F1F5F9' : '#080E19'; updateThemeBtn();
+});
+$('#lang-select').addEventListener('change', e => { lang = e.target.value; store.set('hayat_lang', lang); applyLang(); });
+
+function toggleSidebar(open) {
+  const s = $('#sidebar'); const o = open ?? !s.classList.contains('open');
+  s.classList.toggle('open', o); $('#overlay').classList.toggle('active', o); $('#menu-btn').setAttribute('aria-expanded', o);
 }
-
-function handleLogout() {
-    localStorage.removeItem('hayat_role');
-    window.location.reload();
+function navigate(id) {
+  if (id === 'pdf' && !document.body.classList.contains('is-admin')) return toast('هذه الصفحة للمدير فقط');
+  $$('.page').forEach(p => p.classList.remove('active')); $(`#page-${id}`)?.classList.add('active');
+  toggleSidebar(false); scrollTo(0, 0);
 }
+function closeSheet() { $('#sheet').classList.remove('open'); $('#overlay').classList.remove('active'); }
+function closeTarget(n) {
+  if (n === 'sidebar') toggleSidebar(false); else if (n === 'sheet') closeSheet();
+  else if (n === 'ai') toggleAI(false); else if (n === 'cfg') $('#cfg-modal').hidden = true;
+}
+$('#menu-btn').addEventListener('click', () => toggleSidebar());
+$('#overlay').addEventListener('click', () => { toggleSidebar(false); closeSheet(); });
+document.addEventListener('click', e => {
+  const n = e.target.closest('[data-nav]'); if (n) navigate(n.dataset.nav);
+  const c = e.target.closest('[data-close]'); if (c) closeTarget(c.dataset.close);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { toggleSidebar(false); closeSheet(); toggleAI(false); $('#cfg-modal').hidden = true; } });
 
-// --- 4. التشغيل الأولي ---
-window.addEventListener('load', () => {
-    // إخفاء شاشة الترحيب
-    const splash = document.getElementById('splash-screen');
-    if(splash) {
-        splash.style.opacity = '0';
-        setTimeout(() => splash.style.display = 'none', 500);
-    }
+// ===== القائمة والبحث =====
+function buildChips() {
+  const box = $('#chips'); box.replaceChildren();
+  [['all', t('all')], ...Object.keys(CATEGORIES).map(k => [k, CATEGORIES[k][lang]])].forEach(([k, label]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (k === category ? ' active' : '');
+    b.textContent = label; b.setAttribute('aria-pressed', k === category);
+    b.onclick = () => { category = k; shown = 50; buildChips(); renderList(); };
+    box.appendChild(b);
+  });
+}
+function applyFilter() {
+  const q = $('#search').value.trim().toLowerCase();
+  filtered = allColors.filter(c => (category === 'all' || c.category === category) && (!q || c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)));
+}
+function renderList() {
+  applyFilter();
+  const list = $('#color-list'); list.replaceChildren(); $('#count').textContent = filtered.length;
+  if (!filtered.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = t('none'); list.appendChild(p); $('#more').hidden = true; return; }
+  const frag = document.createDocumentFragment();
+  filtered.slice(0, shown).forEach(c => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'color-item';
+    const info = document.createElement('div');
+    const code = document.createElement('div'); code.className = 'item-code'; code.textContent = c.code.startsWith('Batch') ? c.code : 'PANTONE ' + c.code;
+    const nm = document.createElement('div'); nm.className = 'item-name'; nm.textContent = c.name;
+    info.append(code, nm);
+    const sw = document.createElement('div'); sw.className = 'swatch'; sw.style.background = c.hex;
+    b.append(info, sw); b.onclick = () => showDetail(c); frag.appendChild(b);
+  });
+  list.appendChild(frag); $('#more').hidden = filtered.length <= shown;
+}
+$('#more').addEventListener('click', () => { shown += 50; renderList(); });
+let debounce; $('#search').addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(() => { shown = 50; renderList(); }, 150); });
 
-    // تطبيق الثيم
-    if (currentTheme === 'light') document.documentElement.classList.add('light-mode');
-    updateThemeIcon();
-
-    checkAuth();
-    
-    // رسالة الترحيب
-    const chatMessages = document.getElementById('ai-chat-messages');
-    if (chatMessages) {
-        chatMessages.innerHTML = `<div class="ai-msg bot">أهلاً بك! أنا مساعدك الذكي. يمكنك سؤالي شفهياً، أو تصوير لون لأخبرك بأقرب كود بانتون له.</div>`;
-    }
-
-    renderList();
-    setupPDFManager();
-    
-    document.getElementById('search-input').addEventListener('input', (e) => searchColor(e.target.value));
+// ===== التفاصيل =====
+const isLight = hex => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) > 150; };
+function showDetail(c, q = 1) {
+  current = c; $('#d-code').textContent = c.code; $('#d-name').textContent = c.name;
+  const box = $('#d-box'); box.style.background = c.hex; box.style.color = isLight(c.hex) ? '#000' : '#fff';
+  $('#d-hex').textContent = c.hex; $('#d-rgb').textContent = c.rgb; $('#d-cmyk').textContent = c.cmyk;
+  const w = $('#d-warn'), sum = formulaSum(c);
+  if (Math.abs(sum - 100) > 0.1) { w.textContent = t('badsum').replace('%s', sum); w.hidden = false; }
+  else if (c.verified === false) { w.textContent = t('unverified'); w.hidden = false; } else w.hidden = true;
+  setQty(q); $('#sheet').classList.add('open'); $('#overlay').classList.add('active');
+}
+function setQty(q) {
+  qty = q; $$('.qty-btn').forEach(b => { const on = +b.dataset.qty === q; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+  $('#f-body').innerHTML = ''; const frag = document.createDocumentFragment();
+  current.formula.forEach(i => {
+    const tr = document.createElement('tr');
+    [`${i.p}%`, i.c, `${(i.p / 100 * q).toFixed(3)} KG`].forEach((v, n) => { const td = document.createElement('td'); td.textContent = v; if (n === 1) td.style.fontWeight = 700; tr.appendChild(td); });
+    frag.appendChild(tr);
+  });
+  $('#f-body').appendChild(frag);
+}
+$$('.qty-btn').forEach(b => b.addEventListener('click', () => setQty(+b.dataset.qty)));
+$('#copy-btn').addEventListener('click', async () => {
+  const txt = `PANTONE: ${current.code}\nQty: ${qty} KG\n---\n` + current.formula.map(i => `${i.c}: ${(i.p / 100 * qty).toFixed(3)} KG (${i.p}%)`).join('\n');
+  try { await navigator.clipboard.writeText(txt); toast('تم النسخ'); }
+  catch { toast('تعذّر النسخ (يتطلب HTTPS)'); }
 });
 
-// --- 5. الوضع الليلي ---
-function toggleTheme() {
-    const isLight = document.documentElement.classList.toggle('light-mode');
-    localStorage.setItem('hayat_theme', isLight ? 'light' : 'dark');
-    updateThemeIcon();
-}
+// ===== تصدير / استيراد =====
+$('#export-btn').addEventListener('click', () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(allColors, null, 2)], { type: 'application/json' }));
+  a.download = 'hayat_pantones.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('#import-btn').addEventListener('click', () => $('#import-file').click());
+$('#import-file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const arr = JSON.parse(await f.text()); if (!Array.isArray(arr)) throw 0;
+    const ok = arr.filter(validColor).map(c => ({ code: c.code, name: c.name, category: CATEGORIES[c.category] ? c.category : 'neutral', hex: c.hex, rgb: String(c.rgb || ''), cmyk: String(c.cmyk || ''), verified: c.verified === true, formula: c.formula.map(i => ({ c: i.c, p: i.p })) }));
+    if (!ok.length) throw 0;
+    store.set('hayat_custom', JSON.stringify(ok)); loadColors(); renderList();
+    toast(`تم استيراد ${ok.length} من ${arr.length}`);
+  } catch { toast('ملف غير صالح'); }
+});
 
-function updateThemeIcon() {
-    const btn = document.getElementById('theme-toggle');
-    if(!btn) return;
-    if (document.documentElement.classList.contains('light-mode')) {
-        btn.innerHTML = '🌙 <span>التبديل للوضع الليلي</span>';
-    } else {
-        btn.innerHTML = '☀️ <span>التبديل للوضع النهاري</span>';
-    }
-}
-
-// --- 6. التنقل ---
-function navigate(pageId) {
-    if (pageId === 'pdf' && !document.documentElement.classList.contains('is-admin')) {
-        alert("عذراً، هذه الصفحة مخصصة للمدير فقط.");
-        return;
-    }
-
-    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-    const page = document.getElementById(`page-${pageId}`);
-    if(page) page.classList.add('active');
-    window.scrollTo(0, 0);
-}
-
-function toggleSidebar() {
-    document.getElementById('sidebar').classList.toggle('open');
-    document.getElementById('sidebar-overlay').classList.toggle('active');
-}
-
-// --- 7. عرض القائمة والبحث ---
-function renderList() {
-    const list = document.getElementById('color-list');
-    if(!list) return;
-    list.innerHTML = '';
-    
-    let displayData = filteredColors;
-    if (currentCategory !== 'all') displayData = filteredColors.filter(c => c.category === currentCategory);
-
-    const toRender = displayData.slice(0, displayedColorsCount);
-    document.getElementById('color-count').textContent = displayData.length;
-
-    if (toRender.length === 0) {
-        list.innerHTML = '<p style="text-align:center; padding: 20px;">لا توجد نتائج</p>';
-        document.getElementById('load-more').style.display = 'none';
-        return;
-    }
-    
-    const fragment = document.createDocumentFragment();
-    toRender.forEach(color => {
-        const item = document.createElement('div');
-        item.className = 'color-item';
-        item.setAttribute('tabindex', '0');
-        item.onclick = () => showDetail(color);
-        item.onkeydown = (e) => { if(e.key === 'Enter') showDetail(color); };
-        
-        // Safe DOM creation
-        const infoDiv = document.createElement('div');
-        infoDiv.className = 'item-info';
-        
-        const codeDiv = document.createElement('div');
-        codeDiv.className = 'item-code';
-        codeDiv.textContent = `PANTONE ${color.code}`;
-        
-        const nameDiv = document.createElement('div');
-        nameDiv.className = 'item-name-ar';
-        nameDiv.textContent = color.name;
-        
-        infoDiv.appendChild(codeDiv);
-        infoDiv.appendChild(nameDiv);
-        
-        const swatch = document.createElement('div');
-        swatch.className = 'item-swatch';
-        swatch.style.background = color.hex;
-        
-        item.appendChild(infoDiv);
-        item.appendChild(swatch);
-        fragment.appendChild(item);
-    });
-    
-    list.appendChild(fragment);
-    document.getElementById('load-more').style.display = displayData.length > displayedColorsCount ? 'block' : 'none';
-}
-
-function loadMoreColors() { displayedColorsCount += 50; renderList(); }
-
-function searchColor(query) {
-    query = query.toLowerCase();
-    filteredColors = allColors.filter(c => c.code.toLowerCase().includes(query) || c.name.toLowerCase().includes(query));
-    displayedColorsCount = 50; 
-    renderList();
-}
-
-function filterCategory(cat, btn) {
-    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-    btn.classList.add('active');
-    currentCategory = cat;
-    displayedColorsCount = 50;
-    renderList();
-}
-
-// --- 8. التفاصيل والتركيبة ---
-function showDetail(color) {
-    currentColor = color;
-    currentQty = 1;
-    
-    document.getElementById('detail-code').innerText = `PANTONE ${color.code}`;
-    document.getElementById('detail-name').innerText = color.name;
-    
-    const colorBox = document.getElementById('detail-color-box');
-    colorBox.style.background = color.hex;
-    
-    const r = parseInt(color.hex.slice(1,3),16), g = parseInt(color.hex.slice(3,5),16), b = parseInt(color.hex.slice(5,7),16);
-    colorBox.style.color = ((r * 0.299 + g * 0.587 + b * 0.114) > 186) ? '#000' : '#fff';
-    
-    document.getElementById('val-hex').innerText = color.hex;
-    document.getElementById('val-rgb').innerText = color.rgb;
-    document.getElementById('val-cmyk').innerText = color.cmyk;
-    
-    document.querySelectorAll('.qty-btn').forEach((btn, i) => {
-        btn.classList.toggle('active', i === 0);
-    });
-    
-    updateFormula();
-    document.getElementById('bottom-sheet').classList.add('open');
-    document.getElementById('sheet-overlay').classList.add('active');
-}
-
-function closeDetail() {
-    document.getElementById('bottom-sheet').classList.remove('open');
-    document.getElementById('sheet-overlay').classList.remove('active');
-}
-
-function setQty(qty, btn) {
-    currentQty = qty;
-    document.querySelectorAll('.qty-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    updateFormula();
-}
-
-function updateFormula() {
-    const tbody = document.getElementById('formula-body');
-    tbody.innerHTML = '';
-    
-    let totalPct = 0;
-    let html = '';
-    
-    currentColor.formula.forEach(item => {
-        totalPct += item.p;
-        const weight = (item.p / 100) * currentQty;
-        html += `<tr>
-            <td>${item.p}%</td>
-            <td><strong>${escapeHTML(item.c)}</strong></td>
-            <td>${weight.toFixed(2)} KG</td>
-        </tr>`;
-    });
-    
-    tbody.innerHTML = html;
-    
-    // Warning if percentages don't sum to 100
-    const warningEl = document.getElementById('formula-warning');
-    if (Math.abs(totalPct - 100) > 0.1) {
-        warningEl.style.display = 'block';
-    } else {
-        warningEl.style.display = 'none';
-    }
-}
-
-function copyFormula() {
-    let text = `PANTONE: ${currentColor.code}\nQty: ${currentQty} KG\n---\n`;
-    currentColor.formula.forEach(i => text += `${i.c}: ${((i.p/100)*currentQty).toFixed(2)} KG (${i.p}%)\n`);
-    
-    if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text)
-            .then(() => alert('تم النسخ بنجاح!'))
-            .catch(() => alert('فشل النسخ، يرجى المحاولة يدوياً.'));
-    } else {
-        // Fallback
-        const textArea = document.createElement("textarea");
-        textArea.value = text;
-        document.body.appendChild(textArea);
-        textArea.select();
-        try { document.execCommand('copy'); alert('تم النسخ!'); } 
-        catch (err) { alert('فشل النسخ'); }
-        document.body.removeChild(textArea);
-    }
-}
-
-// --- 9. الأدوات (للمدير) ---
-function exportData() {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(allColors));
-    const a = document.createElement('a');
-    a.href = dataStr; a.download = "hayat_pantones_backup.json";
-    document.body.appendChild(a); a.click(); a.remove();
-}
-
-function importData(event) {
-    const file = event.target.files[0];
-    if(!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        try {
-            const imported = JSON.parse(e.target.result);
-            if(Array.isArray(imported) && imported.length > 0) {
-                allColors = imported;
-                filteredColors = [...allColors];
-                renderList();
-                alert('تم استيراد البيانات بنجاح!');
-            } else {
-                alert('ملف غير صالح.');
-            }
-        } catch(err) {
-            alert('خطأ في قراءة الملف.');
-        }
-    };
-    reader.readAsText(file);
-}
-
-// --- 10. إدارة PDF ---
+// ===== PDF (IndexedDB) =====
 let db;
-function setupPDFManager() {
-    const request = indexedDB.open("HayatPDFs", 1);
-    request.onupgradeneeded = e => {
-        db = e.target.result;
-        if (!db.objectStoreNames.contains("pdfs")) db.createObjectStore("pdfs", { keyPath: "id", autoIncrement: true });
-    };
-    request.onsuccess = e => { db = e.target.result; loadPDFs(); };
-    request.onerror = e => console.error("IndexedDB error", e);
-    
-    document.getElementById('file-input')?.addEventListener('change', e => handleFiles(e.target.files));
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('HayatPDFs', 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('pdfs')) r.result.createObjectStore('pdfs', { keyPath: 'id', autoIncrement: true }); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
 }
-
-function handleFiles(files) {
-    for (let file of files) {
-        if (file.type !== "application/pdf") continue;
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            const tx = db.transaction("pdfs", "readwrite");
-            tx.objectStore("pdfs").add({ name: file.name, size: (file.size/1024/1024).toFixed(2)+" MB", data: e.target.result });
-            tx.oncomplete = () => loadPDFs();
-        };
-        reader.readAsArrayBuffer(file);
-    }
-}
-
+const tx = (m) => db.transaction('pdfs', m).objectStore('pdfs');
 function loadPDFs() {
-    const list = document.getElementById('pdf-list');
-    if(!list) return;
-    list.innerHTML = '';
-    db.transaction("pdfs", "readonly").objectStore("pdfs").getAll().onsuccess = (e) => {
-        e.target.result.forEach(file => {
-            const item = document.createElement('div');
-            item.className = 'pdf-item';
-            
-            const title = document.createElement('span');
-            title.textContent = `📄 ${file.name} (${file.size})`;
-            title.style.fontWeight = 'bold';
-            title.style.fontSize = '13px';
-            
-            const actions = document.createElement('div');
-            
-            const delBtn = document.createElement('button');
-            delBtn.innerHTML = '🗑️';
-            delBtn.onclick = () => {
-                if(confirm('حذف الملف؟')) {
-                    const tx = db.transaction("pdfs", "readwrite");
-                    tx.objectStore("pdfs").delete(file.id);
-                    tx.oncomplete = () => loadPDFs();
-                }
-            };
-            
-            actions.appendChild(delBtn);
-            item.appendChild(title);
-            item.appendChild(actions);
-            list.appendChild(item);
-        });
-    };
-}
-
-// --- 11. الذكاء الاصطناعي والصوت ---
-let currentImageBase64 = null, currentImageMime = null, recognition = null, isRecording = false;
-
-function toggleAIChat() {
-    const chatBox = document.getElementById('ai-chat-box');
-    chatBox.style.display = chatBox.style.display === 'flex' ? 'none' : 'flex';
-}
-
-function handleAIKeyPress(e) { 
-    if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        sendAIMessage(); 
-    }
-}
-
-function saveAPIKey() {
-    const key = document.getElementById('api-key-input').value.trim();
-    if (key) { 
-        localStorage.setItem('hayat_ai_key_sec', btoa(key)); 
-        document.getElementById('api-settings-modal').style.display = 'none'; 
-        alert('تم حفظ المفتاح.'); 
-    }
-}
-
-function getAPIKey() {
-    const sec = localStorage.getItem('hayat_ai_key_sec');
-    return sec ? atob(sec) : null;
-}
-
-function handleImageCapture(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const img = new Image();
-        img.onerror = () => addMessage("❌ خطأ في قراءة الصورة.", 'bot');
-        img.onload = function() {
-            const canvas = document.createElement('canvas');
-            // Resize only if larger than 600, don't upscale
-            const MAX_WIDTH = 600;
-            const scale = Math.min(1, MAX_WIDTH / img.width);
-            canvas.width = img.width * scale; 
-            canvas.height = img.height * scale;
-            
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-            currentImageBase64 = dataUrl.split(',')[1];
-            currentImageMime = 'image/jpeg';
-            
-            addMessage("📷 تم التقاط الصورة، جاري تحليل اللون...", 'user');
-            analyzeColorFromImage();
-        };
-        img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-}
-
-function hexToRgb(hex) {
-    let result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-    return result ? { r: parseInt(result[1], 16), g: parseInt(result[2], 16), b: parseInt(result[3], 16) } : null;
-}
-
-function getClosestColors(targetHex, topCount = 3) {
-    const targetRgb = hexToRgb(targetHex);
-    if(!targetRgb) return [];
-
-    // Euclidean distance (approximate)
-    const distances = allColors.map(color => {
-        const cRgb = hexToRgb(color.hex);
-        if(!cRgb) return { color, dist: 999999 };
-        const dist = Math.sqrt(Math.pow(targetRgb.r - cRgb.r, 2) + Math.pow(targetRgb.g - cRgb.g, 2) + Math.pow(targetRgb.b - cRgb.b, 2));
-        return { color, dist };
+  if (!db) return;
+  tx('readonly').getAll().onsuccess = ev => {
+    const list = $('#pdf-list'); list.replaceChildren();
+    ev.target.result.forEach(f => {
+      const d = document.createElement('div'); d.className = 'pdf-item';
+      const i = document.createElement('div'); const h = document.createElement('h4'); h.textContent = '📄 ' + f.name;
+      const s = document.createElement('span'); s.textContent = f.size; i.append(h, s);
+      const g = document.createElement('div'); g.className = 'row';
+      const o = document.createElement('button'); o.type = 'button'; o.className = 'btn btn-outline'; o.textContent = 'فتح';
+      o.onclick = () => { const u = URL.createObjectURL(new Blob([f.data], { type: 'application/pdf' })); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'btn btn-danger'; x.textContent = 'حذف'; x.setAttribute('aria-label', 'حذف ' + f.name);
+      x.onclick = () => { if (confirm('حذف الملف؟')) tx('readwrite').delete(f.id).onsuccess = loadPDFs; };
+      g.append(o, x); d.append(i, g); list.appendChild(d);
     });
-
-    distances.sort((a, b) => a.dist - b.dist);
-    return distances.slice(0, topCount).map(d => d.color);
+  };
 }
-
-async function analyzeColorFromImage() {
-    const apiKey = getAPIKey();
-    if (!apiKey) {
-        addMessage("لا يمكن تحليل الصورة بدون مفتاح API. (للمدير)", 'bot');
-        return;
-    }
-    
-    const loading = addMessage("جاري استخراج كود اللون...", 'bot loading');
-    
-    try {
-        const prompt = "Analyze this image and return ONLY the HEX color code (e.g., #FF0000) of the most dominant color. No text, no explanations.";
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`, {
-            method: 'POST', 
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: currentImageMime, data: currentImageBase64 } }] }] })
-        });
-        
-        const data = await res.json();
-        loading.remove();
-        currentImageBase64 = null; 
-        
-        if(data.candidates && data.candidates[0].content.parts[0].text) {
-            let aiText = data.candidates[0].content.parts[0].text;
-            const hexMatch = aiText.match(/#([0-9A-Fa-f]{6})/);
-            
-            if (hexMatch) {
-                const extractedHex = hexMatch[0];
-                const closest = getClosestColors(extractedHex, 3);
-                
-                let matchHtml = `<div>اللون المستخرج: <strong>${extractedHex}</strong><br>أقرب أكواد:</div><br>`;
-                closest.forEach(c => {
-                    // XSS Fix: using escapeHTML and onclick via data attribute
-                    matchHtml += `<div class="match-card" data-code="${escapeHTML(c.code)}" onclick="showDetailFromChat(this.dataset.code)">
-                        <div class="match-color" style="background:${escapeHTML(c.hex)}"></div>
-                        <div><strong>PANTONE ${escapeHTML(c.code)}</strong> - ${escapeHTML(c.name)}</div>
-                    </div>`;
-                });
-                addMessage(matchHtml, 'bot', true);
-            } else {
-                addMessage("لم أتمكن من التعرف على كود اللون من الصورة.", 'bot');
-            }
-        } else {
-            addMessage("حدث خطأ في تحليل الصورة.", 'bot');
-        }
-    } catch (error) { 
-        loading.remove(); 
-        addMessage("خطأ في الاتصال بالإنترنت.", 'bot'); 
-    }
+async function addFiles(files) {
+  if (!db) return toast('التخزين غير متاح');
+  for (const f of files) {
+    if (f.type !== 'application/pdf') continue;
+    tx('readwrite').add({ name: f.name, size: (f.size / 1048576).toFixed(2) + ' MB', data: await f.arrayBuffer() });
+  }
+  setTimeout(loadPDFs, 300);
 }
+$('#pick-pdf').addEventListener('click', () => $('#pdf-input').click());
+$('#pdf-input').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+const dz = $('#drop');
+['dragenter', 'dragover'].forEach(n => dz.addEventListener(n, e => { e.preventDefault(); dz.classList.add('over'); }));
+['dragleave', 'drop'].forEach(n => dz.addEventListener(n, e => { e.preventDefault(); dz.classList.remove('over'); }));
+dz.addEventListener('drop', e => addFiles(e.dataTransfer.files));
 
-window.showDetailFromChat = (code) => {
-    const color = allColors.find(c => c.code === code);
-    if(color) {
-        showDetail(color);
-        document.getElementById('ai-chat-box').style.display = 'none';
-    }
-};
-
-function startVoiceInput() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert("متصفحك لا يدعم المايك.");
-
-    const micBtn = document.getElementById('mic-btn');
-    const aiInput = document.getElementById('ai-input');
-
-    if (isRecording) {
-        recognition.stop();
-        return;
-    }
-
-    recognition = new SpeechRecognition();
-    recognition.lang = 'ar-EG';
-    recognition.interimResults = false;
-
-    recognition.onstart = function() { isRecording = true; micBtn.classList.add('recording'); };
-    recognition.onresult = function(event) {
-        const transcript = event.results[0][0].transcript;
-        aiInput.value = transcript;
-        isRecording = false;
-        micBtn.classList.remove('recording');
-        parseVoiceCommand(transcript);
-    };
-    recognition.onerror = function() { isRecording = false; micBtn.classList.remove('recording'); };
-    recognition.onend = function() { isRecording = false; micBtn.classList.remove('recording'); };
-
-    recognition.start();
+// ===== المساعد الذكي =====
+function addMsg(text, who) {
+  const d = document.createElement('div'); d.className = 'ai-msg ' + who; d.textContent = text;
+  const c = $('#ai-msgs'); c.appendChild(d); c.scrollTop = c.scrollHeight; return d;
 }
-
-function parseVoiceCommand(text) {
-    // Look for exact patterns: "5 kilo 213" or "Pantone 300 C" or "احسبلي 5 كيلو من 3265 سي"
-    const qtyMatch = text.match(/(\d+)\s*(كيلو|كجم|كج|kg|kilo)/i);
-    const pantoneMatch = text.match(/(?:بانتون|pantone|كود)?\s*(\d{3,4})\s*([A-Za-z]?)/i); 
-    
-    if (pantoneMatch) {
-        const codeToFind = pantoneMatch[1] + (pantoneMatch[2] ? ' ' + pantoneMatch[2].toUpperCase() : '');
-        
-        // Exact match or very close match
-        const color = allColors.find(c => c.code.toUpperCase() === codeToFind || c.code.includes(pantoneMatch[1]));
-        
-        // Prevent matching "5 kilo" as Pantone 5 if no color found
-        if (color) {
-            let qty = 1;
-            if (qtyMatch) qty = parseInt(qtyMatch[1]);
-
-            showDetail(color);
-            if (qty > 0) {
-                const qtyBtn = Array.from(document.querySelectorAll('.qty-btn')).find(b => b.innerText.includes(qty.toString()));
-                if(qtyBtn) setQty(qty, qtyBtn);
-                else {
-                    currentQty = qty;
-                    document.querySelectorAll('.qty-btn').forEach(b => b.classList.remove('active'));
-                    updateFormula();
-                }
-            }
-            addMessage(`تم فتح البانتون ${color.code} بحجم ${qty} كجم.`, 'bot');
-            document.getElementById('ai-chat-box').style.display = 'none';
-            return;
-        }
-    }
-    // Fallback to AI if not a direct command
-    sendAIMessage();
+function toggleAI(open) {
+  const b = $('#ai-box'); const o = open ?? b.hidden; b.hidden = !o; $('#ai-btn').setAttribute('aria-expanded', o);
 }
-
-async function sendAIMessage() {
-    const input = document.getElementById('ai-input');
-    const text = input.value.trim();
-    if (!text) return;
-
-    addMessage(text, 'user');
-    input.value = '';
-    
-    const apiKey = getAPIKey();
-    if (!apiKey) { addMessage("الرجاء إدخال مفتاح API أولاً (للمدير).", 'bot'); return; }
-    
-    const loading = addMessage("جاري التفكير...", 'bot loading');
-    
-    try {
-        const prompt = `أنت مساعد ذكي في مصنع أحبار. أجب باختصار بالعربية. سؤال المستخدم: ${text}`;
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`, {
-            method: 'POST', 
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-        });
-        
-        const data = await res.json();
-        loading.remove();
-        
-        if(data.candidates && data.candidates[0].content.parts[0].text) {
-            addMessage(data.candidates[0].content.parts[0].text, 'bot');
-        } else {
-            addMessage(`❌ خطأ: ${data.error?.message || 'غير معروف'}`, 'bot');
-        }
-    } catch (error) { 
-        loading.remove(); 
-        addMessage(`❌ خطأ في الاتصال.`, 'bot'); 
-    }
+$('#ai-btn').addEventListener('click', () => toggleAI());
+$('#ai-cfg-btn').addEventListener('click', () => { $('#cfg-url').value = store.get('hayat_ai_url', ''); $('#cfg-modal').hidden = false; });
+$('#cfg-save').addEventListener('click', () => {
+  const u = $('#cfg-url').value.trim();
+  if (u && !/^https:\/\//.test(u)) return toast('الرابط لازم يبدأ بـ https://');
+  store.set('hayat_ai_url', u); store.del('hayat_ai_key_sec'); $('#cfg-modal').hidden = true; toast('تم الحفظ');
+});
+async function sendAI() {
+  const inp = $('#ai-text'), text = inp.value.trim(); if (!text) return;
+  addMsg(text, 'user'); inp.value = '';
+  if (parseVoice(text)) return;
+  const url = store.get('hayat_ai_url');
+  if (!url) return addMsg('المساعد غير مُفعّل: يحتاج المدير لإدخال رابط السيرفر الوسيط.', 'bot');
+  const wait = addMsg('...', 'bot');
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: text, lang }) });
+    if (!r.ok) throw new Error(r.status);
+    wait.textContent = (await r.json()).text || 'لا توجد إجابة.';
+  } catch { wait.textContent = 'تعذّر الاتصال بالمساعد.'; }
 }
+$('#send-btn').addEventListener('click', sendAI);
+$('#ai-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) sendAI(); });
 
-function addMessage(content, sender, isHtml = false) {
-    const msgContainer = document.getElementById('ai-chat-messages');
-    if(!msgContainer) return null;
-    const div = document.createElement('div');
-    div.className = `ai-msg ${sender}`;
-    if(isHtml) div.innerHTML = content; // Only for trusted internal HTML
-    else div.textContent = content; // Safe for user input
-    msgContainer.appendChild(div);
-    msgContainer.scrollTop = msgContainer.scrollHeight;
-    return div;
+// أوامر صوتية: لازم كلمة "بانتون/pantone" أو "P." قبل الرقم، وتطابق تام للكود
+function parseVoice(text) {
+  const m = text.match(/(?:بانتون|pantone|p\.?)\s*(\d{3,4})/i); if (!m) return false;
+  const c = allColors.find(x => (x.code.match(/\d+/) || [])[0] === m[1]); if (!c) { addMsg(`لم أجد البانتون ${m[1]}.`, 'bot'); return true; }
+  const q = text.match(/(\d+)\s*(كيلو|كجم|كج|kg|kilo)/i); const n = q ? +q[1] : 1;
+  showDetail(c, n); addMsg(`تم فتح ${c.code} بكمية ${n} كجم.`, 'bot'); toggleAI(false); return true;
 }
+let rec = null;
+$('#mic-btn').addEventListener('click', () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('المتصفح لا يدعم المايك');
+  if (rec) return rec.stop();
+  rec = new SR(); rec.lang = { ar: 'ar-EG', en: 'en-US', tr: 'tr-TR' }[lang]; rec.interimResults = false;
+  const b = $('#mic-btn'); b.classList.add('recording');
+  rec.onresult = e => { $('#ai-text').value = e.results[0][0].transcript; sendAI(); };
+  rec.onend = rec.onerror = () => { b.classList.remove('recording'); rec = null; };
+  rec.start();
+});
+
+// ===== تحليل لون الصورة محلياً (بدون AI): متوسط المنتصف + أقرب لون بـ ΔE في Lab =====
+function toLab(r, g, b) {
+  const f = v => { v /= 255; return v > .04045 ? ((v + .055) / 1.055) ** 2.4 : v / 12.92; };
+  const [R, G, B] = [f(r), f(g), f(b)];
+  const x = (R * .4124 + G * .3576 + B * .1805) / .95047, y = R * .2126 + G * .7152 + B * .0722, z = (R * .0193 + G * .1192 + B * .9505) / 1.08883;
+  const h = v => v > .008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116;
+  return [116 * h(y) - 16, 500 * (h(x) - h(y)), 200 * (h(y) - h(z))];
+}
+const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+$('#cam-btn').addEventListener('click', () => $('#cam-input').click());
+$('#cam-input').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onerror = () => { URL.revokeObjectURL(url); addMsg('تعذّر قراءة الصورة.', 'bot'); };
+  img.onload = () => {
+    const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const side = Math.min(img.width, img.height) / 2; // المنتصف فقط
+    ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S);
+    URL.revokeObjectURL(url);
+    const d = ctx.getImageData(0, 0, S, S).data; let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4; [r, g, b] = [r, g, b].map(v => Math.round(v / n));
+    const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+    const L = toLab(r, g, b);
+    const top = allColors.map(c => { const l = toLab(...hexRgb(c.hex)); return { c, de: Math.hypot(L[0] - l[0], L[1] - l[1], L[2] - l[2]) }; }).sort((a, b) => a.de - b.de).slice(0, 3);
+    addMsg('📷 ' + hex, 'user');
+    const m = addMsg(`اللون المقاس ${hex} (تقدير من الكاميرا، الإضاءة تؤثر). أقرب الأكواد:`, 'bot');
+    top.forEach(({ c, de }) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'match';
+      const sw = document.createElement('i'); sw.style.background = c.hex;
+      const tx = document.createElement('span'); tx.textContent = `${c.code} · ${c.name} (ΔE ${de.toFixed(1)})`;
+      b.append(sw, tx); b.onclick = () => { showDetail(c); toggleAI(false); }; m.appendChild(b);
+    });
+    $('#ai-msgs').scrollTop = 1e6;
+  };
+  img.src = url;
+});
+
+// ===== التشغيل =====
+async function init() {
+  loadColors(); checkAuth(); applyLang();
+  try { db = await openDB(); loadPDFs(); } catch { console.warn('IndexedDB unavailable'); }
+  const sp = $('#splash'); sp.style.opacity = 0; setTimeout(() => sp.remove(), 500);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW', e));
+}
+init();
