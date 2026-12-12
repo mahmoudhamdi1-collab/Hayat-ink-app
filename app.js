@@ -1,5 +1,4 @@
 // --- 1. المتغيرات الأساسية ---
-let currentLang = 'ar';
 let currentTheme = localStorage.getItem('hayat_theme') || 'dark';
 let currentColor = null;
 let currentQty = 1;
@@ -38,7 +37,7 @@ function handleLogin() {
         localStorage.setItem('hayat_role', 'admin');
         checkAuth();
     } else {
-        alert("بيانات الدخول غير صحيحة! (للمدير: admin / 1234)");
+        alert("بيانات الدخول غير صحيحة! (admin / 1234)");
     }
 }
 
@@ -53,22 +52,22 @@ function handleLogout() {
 }
 
 // --- 3. التشغيل الأولي ---
-document.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('load', () => {
+    // إخفاء شاشة الترحيب فوراً
+    const splash = document.getElementById('splash-screen');
+    if(splash) {
+        splash.style.opacity = '0';
+        setTimeout(() => splash.style.display = 'none', 500);
+    }
+
     checkAuth();
     
-    setTimeout(() => {
-        const splash = document.getElementById('splash-screen');
-        if(splash) splash.classList.add('hide');
-    }, 1500);
-
-    // تفعيل الثيم
     if (currentTheme === 'light') document.body.classList.add('light-mode');
     updateThemeIcon();
 
     renderList();
     setupPDFManager();
     
-    // ربط الأحداث
     document.getElementById('search-input').addEventListener('input', (e) => searchColor(e.target.value));
 });
 
@@ -253,7 +252,7 @@ function loadPDFs() {
     };
 }
 
-// --- 10. الذكاء الاصطناعي والصوت (Phase 3) ---
+// --- 10. الذكاء الاصطناعي والصوت ---
 let currentImageBase64 = null, currentImageMime = null, recognition = null, isRecording = false;
 
 function toggleAIChat() {
@@ -266,7 +265,6 @@ function handleAIKeyPress(e) { if (e.key === 'Enter') sendAIMessage(); }
 function saveAPIKey() {
     const key = document.getElementById('api-key-input').value.trim();
     if (key) { 
-        // تشفير بسيط للـ Key (Base64) لمنع العين المجردة للموظف العادي
         localStorage.setItem('hayat_ai_key_sec', btoa(key)); 
         document.getElementById('api-settings-modal').style.display = 'none'; 
         alert('تم حفظ المفتاح بنجاح!'); 
@@ -278,7 +276,6 @@ function getAPIKey() {
     return sec ? atob(sec) : null;
 }
 
-// التقاط الصورة ومطابقة الألوان
 function handleImageCapture(event) {
     const file = event.target.files[0];
     if (!file) return;
@@ -299,14 +296,13 @@ function handleImageCapture(event) {
             currentImageMime = 'image/jpeg';
             
             addMessage("📷 تم التقاط الصورة، جاري تحليل اللون...", 'user');
-            analyzeColorFromImage(); // استدعاء دالة المطابقة
+            analyzeColorFromImage();
         };
         img.src = e.target.result;
     };
     reader.readAsDataURL(file);
 }
 
-// خوارزمية مطابقة الألوان (Color Matching)
 function hexToRgb(hex) {
     let result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
     return result ? { r: parseInt(result[1], 16), g: parseInt(result[2], 16), b: parseInt(result[3], 16) } : null;
@@ -330,14 +326,13 @@ function getClosestColors(targetHex, topCount = 3) {
 async function analyzeColorFromImage() {
     const apiKey = getAPIKey();
     if (!apiKey) {
-        addMessage("لا يمكن تحليل الصورة بدون مفتاح API. يرجى إدخاله من الإعدادات.", 'bot');
+        addMessage("لا يمكن تحليل الصورة بدون مفتاح API.", 'bot');
         return;
     }
     
     const loading = addMessage("جاري استخراج كود اللون...", 'bot loading');
     
     try {
-        // نطلب من الـ AI استخراج HEX فقط
         const prompt = "Analyze this image and return ONLY the HEX color code (e.g., #FF0000) of the most dominant color. No text, no explanations.";
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`, {
             method: 'POST', 
@@ -351,24 +346,22 @@ async function analyzeColorFromImage() {
         
         if(data.candidates && data.candidates[0].content.parts[0].text) {
             let aiText = data.candidates[0].content.parts[0].text;
-            // استخراج كود HEX من نص الـ AI
             const hexMatch = aiText.match(/#([0-9A-Fa-f]{6})/);
             
             if (hexMatch) {
                 const extractedHex = hexMatch[0];
                 const closest = getClosestColors(extractedHex, 3);
                 
-                // عرض النتائج
-                let matchHtml = `<div>تم استخراج اللون <strong>${extractedHex}</strong>.<br>أقرب أكواد بانتون في قاعدة بياناتنا:</div><br>`;
+                let matchHtml = `<div>تم استخراج اللون <strong>${extractedHex}</strong>.<br>أقرب أكواد بانتون:</div><br>`;
                 closest.forEach(c => {
                     matchHtml += `<div class="match-card" onclick="showDetailFromChat('${c.code}')">
                         <div class="match-color" style="background:${c.hex}"></div>
                         <div><strong>PANTONE ${c.code}</strong> - ${c.name}</div>
                     </div>`;
                 });
-                addMessage(matchHtml, 'bot', true); // true = يسمح بـ HTML
+                addMessage(matchHtml, 'bot', true);
             } else {
-                addMessage("لم أتمكن من التعرف على كود اللون من الصورة. جرب صورة أوضح وإضاءة أفضل.", 'bot');
+                addMessage("لم أتمكن من التعرف على كود اللون من الصورة.", 'bot');
             }
         } else {
             addMessage("حدث خطأ في تحليل الصورة.", 'bot');
@@ -379,17 +372,14 @@ async function analyzeColorFromImage() {
     }
 }
 
-// فتح اللون من داخل الشات
 window.showDetailFromChat = (code) => {
     const color = allColors.find(c => c.code === code);
     if(color) {
         showDetail(color);
-        // إغلاق الشات
         document.getElementById('ai-chat-box').style.display = 'none';
     }
 };
 
-// الأوامر الصوتية (Voice Commands)
 function startVoiceInput() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return alert("متصفحك لا يدعم المايك.");
@@ -403,59 +393,36 @@ function startVoiceInput() {
     }
 
     recognition = new SpeechRecognition();
-    recognition.lang = 'ar-EG'; // يمكن تغييرها ديناميكياً
+    recognition.lang = 'ar-EG';
     recognition.interimResults = false;
 
-    recognition.onstart = function() {
-        isRecording = true;
-        micBtn.classList.add('recording');
-        aiInput.placeholder = "جاري الاستماع...";
-    };
-
+    recognition.onstart = function() { isRecording = true; micBtn.classList.add('recording'); aiInput.placeholder = "جاري الاستماع..."; };
     recognition.onresult = function(event) {
         const transcript = event.results[0][0].transcript;
         aiInput.value = transcript;
         isRecording = false;
         micBtn.classList.remove('recording');
         aiInput.placeholder = "اكتب أو استخدم المايك...";
-        
-        // تحليل الأمر الصوتي (Phase 3)
         parseVoiceCommand(transcript);
     };
-
-    recognition.onerror = function() {
-        isRecording = false;
-        micBtn.classList.remove('recording');
-        aiInput.placeholder = "اكتب أو استخدم المايك...";
-    };
-
-    recognition.onend = function() {
-        isRecording = false;
-        micBtn.classList.remove('recording');
-    };
+    recognition.onerror = function() { isRecording = false; micBtn.classList.remove('recording'); };
+    recognition.onend = function() { isRecording = false; micBtn.classList.remove('recording'); };
 
     recognition.start();
 }
 
 function parseVoiceCommand(text) {
-    // 1. البحث عن كود بانتون (أرقام)
     const pantoneMatch = text.match(/(\d{3,4})\s*([A-Za-z]?)/); 
-    
-    // 2. البحث عن كمية (رقم متبوع بكيلو أو كجم)
     const qtyMatch = text.match(/(\d+)\s*(كيلو|كجم|كج|kg|kilo)/i);
 
     if (pantoneMatch) {
-        const code = pantoneMatch[1] + (pantoneMatch[2] ? ' ' + pantoneMatch[2].toUpperCase() : '');
         const color = allColors.find(c => c.code.includes(pantoneMatch[1]));
-        
         if (color) {
             let qty = 1;
             if (qtyMatch) qty = parseInt(qtyMatch[1]);
 
-            // فتح اللون فوراً
             showDetail(color);
             if (qty > 0) {
-                // تغيير الكمية أوتوماتيك
                 const qtyBtn = Array.from(document.querySelectorAll('.qty-btn')).find(b => b.innerText.includes(qty.toString()));
                 if(qtyBtn) setQty(qty, qtyBtn);
                 else {
@@ -469,8 +436,6 @@ function parseVoiceCommand(text) {
             return;
         }
     }
-    
-    // لو ملقاش كود مباشر، يبعت الكلام للـ AI يرد عليه
     sendAIMessage();
 }
 
@@ -483,10 +448,7 @@ async function sendAIMessage() {
     input.value = '';
     
     const apiKey = getAPIKey();
-    if (!apiKey) { 
-        addMessage("الرجاء إدخال مفتاح API أولاً من الإعدادات (للمدير فقط).", 'bot'); 
-        return; 
-    }
+    if (!apiKey) { addMessage("الرجاء إدخال مفتاح API أولاً.", 'bot'); return; }
     
     const loading = addMessage("جاري التفكير...", 'bot loading');
     
