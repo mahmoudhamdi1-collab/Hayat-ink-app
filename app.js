@@ -6,7 +6,7 @@ let displayedColorsCount = 50;
 let filteredColors = [...allColors];
 let currentCategory = 'all';
 
-// --- 2. نظام الصلاحيات (Phase 2) ---
+// --- 2. نظام الصلاحيات (Security & Roles) ---
 const ADMIN_USER = "admin";
 const ADMIN_PASS = "1234";
 
@@ -16,15 +16,16 @@ function checkAuth() {
     
     if (role === 'admin') {
         document.body.classList.add('is-admin');
-        document.getElementById('user-role-badge').innerText = 'مدير النظام';
-        document.getElementById('user-role-badge').style.color = 'var(--accent)';
+        const badge = document.getElementById('user-role-badge');
+        if(badge) { badge.innerText = 'مدير النظام'; badge.style.color = 'var(--accent)'; }
         if(loginOverlay) loginOverlay.style.display = 'none';
     } else if (role === 'user') {
         document.body.classList.remove('is-admin');
-        document.getElementById('user-role-badge').innerText = 'موظف / فني';
-        document.getElementById('user-role-badge').style.color = 'var(--text-muted)';
+        const badge = document.getElementById('user-role-badge');
+        if(badge) { badge.innerText = 'موظف / فني'; badge.style.color = 'var(--text-muted)'; }
         if(loginOverlay) loginOverlay.style.display = 'none';
     } else {
+        // No role -> Show Login
         if(loginOverlay) loginOverlay.style.display = 'flex';
     }
 }
@@ -51,9 +52,9 @@ function handleLogout() {
     window.location.reload();
 }
 
-// --- 3. التشغيل الأولي ---
+// --- 3. التشغيل الأولي وإصلاح رسالة الترحيب ---
 window.addEventListener('load', () => {
-    // إخفاء شاشة الترحيب فوراً
+    // إخفاء شاشة الترحيب
     const splash = document.getElementById('splash-screen');
     if(splash) {
         splash.style.opacity = '0';
@@ -62,6 +63,17 @@ window.addEventListener('load', () => {
 
     checkAuth();
     
+    // إصلاح رسالة الترحيب (دائماً تظهر عند فتح التطبيق)
+    const chatMessages = document.getElementById('ai-chat-messages');
+    if (chatMessages) {
+        chatMessages.innerHTML = `
+            <div class="ai-msg bot">
+                أهلاً بك! أنا مساعدك الذكي. يمكنك سؤالي شفهياً، أو تصوير لون لأخبرك بأقرب كود بانتون له.
+            </div>
+        `;
+    }
+
+    // تفعيل الثيم
     if (currentTheme === 'light') document.body.classList.add('light-mode');
     updateThemeIcon();
 
@@ -88,8 +100,14 @@ function updateThemeIcon() {
     }
 }
 
-// --- 5. التنقل ---
+// --- 5. التنقل (مع حماية صفحة PDF) ---
 function navigate(pageId) {
+    // منع الموظف من فتح صفحة PDF برمجياً
+    if (pageId === 'pdf' && !document.body.classList.contains('is-admin')) {
+        alert("عذراً، هذه الصفحة مخصصة للمدير فقط.");
+        return;
+    }
+
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     const page = document.getElementById(`page-${pageId}`);
     if(page) page.classList.add('active');
@@ -101,9 +119,10 @@ function toggleSidebar() {
     document.getElementById('sidebar-overlay').classList.toggle('active');
 }
 
-// --- 6. عرض القائمة ---
+// --- 6. عرض القائمة والبحث ---
 function renderList() {
     const list = document.getElementById('color-list');
+    if(!list) return;
     list.innerHTML = '';
     
     let displayData = filteredColors;
@@ -207,7 +226,7 @@ function copyFormula() {
     navigator.clipboard.writeText(text).then(() => alert('تم النسخ بنجاح!'));
 }
 
-// --- 8. الأدوات (للمدير) ---
+// --- 8. الأدوات (للمدير فقط) ---
 function exportData() {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(allColors));
     const a = document.createElement('a');
@@ -396,13 +415,12 @@ function startVoiceInput() {
     recognition.lang = 'ar-EG';
     recognition.interimResults = false;
 
-    recognition.onstart = function() { isRecording = true; micBtn.classList.add('recording'); aiInput.placeholder = "جاري الاستماع..."; };
+    recognition.onstart = function() { isRecording = true; micBtn.classList.add('recording'); };
     recognition.onresult = function(event) {
         const transcript = event.results[0][0].transcript;
         aiInput.value = transcript;
         isRecording = false;
         micBtn.classList.remove('recording');
-        aiInput.placeholder = "اكتب أو استخدم المايك...";
         parseVoiceCommand(transcript);
     };
     recognition.onerror = function() { isRecording = false; micBtn.classList.remove('recording'); };
