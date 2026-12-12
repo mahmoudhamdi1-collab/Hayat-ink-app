@@ -1,183 +1,173 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <!-- =================================
-         HAYAT DISPENSING INK PRO
-         Modern HTML Architecture 2026
-    ================================== -->
-
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#101827">
     <meta name="color-scheme" content="light dark">
-
-    <meta name="description" content="Hayat Dispensing Ink Pro - Professional Pantone Ink Formulations Database for Flexographic Printing.">
-    <meta name="application-name" content="Hayat Dispensing Ink Pro">
-    <meta name="author" content="Hayat Egypt - Ink Department">
-
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Hayat Ink Pro">
-
+    <meta name="description" content="Hayat Dispensing Ink Pro - Professional Pantone Ink Formulations.">
     <title>Hayat | Dispensing Ink Pro 2026</title>
 
-    <!-- App Icons -->
     <link rel="icon" type="image/png" href="icon.png">
     <link rel="apple-touch-icon" href="icon.png">
     <link rel="apple-touch-icon" href="icon.png.PNG">
     <link rel="manifest" href="manifest.json">
 
-    <!-- Performance Optimization -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-    <!-- Typography -->
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <!-- Main Stylesheet -->
     <link rel="stylesheet" href="style.css">
-
 </head>
 
 <body>
-
     <a href="#main-content" class="skip-link">Skip to main content</a>
 
     <!-- SPLASH SCREEN -->
-    <div id="splash-screen" role="status" aria-label="Loading Hayat Dispensing Ink Pro">
+    <div id="splash-screen" role="status">
         <div class="splash-content">
-            <img src="icon.png" onerror="this.onerror=null;this.src='icon.png.PNG';this.onerror=function(){this.onerror=null;this.src='logo.png'}" alt="Hayat Egypt Logo" class="splash-logo">
+            <img src="icon.png" onerror="this.src='icon.png.PNG'" alt="Logo" class="splash-logo">
             <h1>Hayat Egypt 🇪🇬</h1>
             <p>Dispensing Ink Pro</p>
-            <div class="loader" aria-hidden="true"></div>
-            <span>Professional Ink Management System</span>
+            <div class="loader"></div>
+        </div>
+    </div>
+
+    <!-- LOGIN SYSTEM OVERLAY (Phase 2) -->
+    <div id="login-overlay" class="login-overlay">
+        <div class="login-card glass">
+            <img src="icon.png" onerror="this.src='icon.png.PNG'" alt="Logo" style="width: 70px; margin-bottom: 15px;">
+            <h2>مرحباً بك في Hayat</h2>
+            <p>يرجى تسجيل الدخول للمتابعة</p>
+            
+            <div class="login-form">
+                <input type="text" id="login-user" placeholder="اسم المستخدم (للمدير فقط)">
+                <input type="password" id="login-pass" placeholder="كلمة المرور">
+                <button onclick="handleLogin()" class="btn btn-primary" style="width: 100%;">تسجيل الدخول</button>
+                <button onclick="loginAsUser()" class="btn btn-outline" style="width: 100%; margin-top: 10px;">دخول كموظف (بدون كلمة مرور)</button>
+            </div>
         </div>
     </div>
 
     <!-- APPLICATION HEADER -->
     <header class="app-header">
         <div class="brand-section">
-            <img src="icon.png" onerror="this.onerror=null;this.src='icon.png.PNG';this.onerror=function(){this.onerror=null;this.src='logo.png'}" alt="Hayat Logo" class="brand-logo" onclick="navigate('home')">
+            <img src="icon.png" onerror="this.src='icon.png.PNG'" alt="Logo" class="brand-logo" onclick="navigate('home')">
             <div class="brand-text">
                 <div class="top-tag">FLEXO LAB</div>
                 <h1>Dispensing Ink</h1>
-                <p data-i18n="brand_sub">قاعدة بيانات تركيبات أحبار البانتون — قسم الأحبار (حياة مصر)</p>
+                <p data-i18n="brand_sub">قاعدة بيانات تركيبات أحبار البانتون</p>
             </div>
         </div>
         <div class="header-actions">
-            <button type="button" class="icon-btn" onclick="toggleSidebar()" aria-label="Open navigation menu">☰</button>
+            <span id="user-role-badge" class="badge" style="margin-left: 10px; background: var(--panel-hover); color: var(--text);">موظف</span>
+            <button type="button" class="icon-btn" onclick="toggleSidebar()">☰</button>
         </div>
     </header>
 
-    <!-- SIDEBAR NAVIGATION -->
-    <aside id="sidebar" class="sidebar" aria-label="Main navigation">
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
         <div class="sidebar-header">
             <h2 data-i18n="menu">القائمة</h2>
-            <button type="button" class="close-btn" onclick="toggleSidebar()" aria-label="Close menu">×</button>
+            <button type="button" class="close-btn" onclick="toggleSidebar()">×</button>
         </div>
         <nav>
             <ul class="nav-links">
-                <li onclick="navigate('home'); toggleSidebar()">🏠 <span data-i18n="nav_home">الرئيسية</span></li>
-                <li onclick="navigate('pdf'); toggleSidebar()">📄 <span data-i18n="nav_pdf">ملفات PDF</span></li>
-                <li onclick="navigate('info_solvent'); toggleSidebar()">🧪 <span data-i18n="nav_solvent">معلومات عن السولفنت</span></li>
-                <li onclick="navigate('info_flexo'); toggleSidebar()">🖨️ <span data-i18n="nav_flexo">معلومات عن الفليكسو</span></li>
+                <li onclick="navigate('home'); toggleSidebar()">🏠 <span>الرئيسية</span></li>
+                <li onclick="navigate('pdf'); toggleSidebar()">📄 <span>ملفات PDF</span></li>
+                <li onclick="navigate('info_solvent'); toggleSidebar()">🧪 <span>معلومات السولفنت</span></li>
+                <li onclick="navigate('info_flexo'); toggleSidebar()">🖨️ <span>معلومات الفليكسو</span></li>
             </ul>
         </nav>
         <div class="sidebar-footer">
-            <button type="button" id="theme-toggle" class="btn btn-outline" onclick="toggleTheme()" style="width:100%;margin-bottom:10px;">
-                🌙 <span data-i18n="theme">الوضع الليلي</span>
-            </button>
-            <label for="lang-select">Language / اللغة</label>
-            <select id="lang-select" class="btn btn-outline" style="width:100%;">
+            <button type="button" id="theme-toggle" class="btn btn-outline" onclick="toggleTheme()" style="width:100%;margin-bottom:10px;">🌙 <span>الوضع الليلي</span></button>
+            <select id="lang-select" class="btn btn-outline" style="width:100%; margin-bottom: 10px;">
                 <option value="ar">العربية</option>
                 <option value="en">English</option>
                 <option value="tr">Türkçe</option>
             </select>
+            <button type="button" class="btn btn-secondary" onclick="handleLogout()" style="width:100%; color: var(--red-btn); border-color: var(--red-btn);">🚪 تسجيل الخروج</button>
         </div>
     </aside>
-
     <div id="sidebar-overlay" class="overlay" onclick="toggleSidebar()"></div>
 
-    <!-- MAIN APPLICATION CONTENT -->
+    <!-- MAIN CONTENT -->
     <main id="main-content" class="main-content">
-        <!-- HOME PAGE -->
-        <section id="page-home" class="page active" aria-label="Pantone database">
-            <div class="top-tools">
+        <section id="page-home" class="page active">
+            <!-- ADMIN ONLY TOOLS -->
+            <div class="top-tools admin-only">
                 <button type="button" class="btn btn-primary" onclick="openAddModal()">
-                    <span>+</span> <span data-i18n="add_formula">إضافة تركيبة</span>
+                    <span>+</span> <span>إضافة تركيبة</span>
                 </button>
                 <div class="tools-group">
-                    <button type="button" class="btn btn-secondary" onclick="exportData()">⬇️ <span data-i18n="export">تصدير</span></button>
-                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('import-file').click()">⬆️ <span data-i18n="import">استيراد</span></button>
-                    <input type="file" id="import-file" accept=".json,application/json" hidden onchange="importData(event)">
+                    <button type="button" class="btn btn-secondary" onclick="exportData()">⬇️ تصدير</button>
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('import-file').click()">⬆️ استيراد</button>
+                    <input type="file" id="import-file" accept=".json" hidden onchange="importData(event)">
                 </div>
             </div>
 
             <div class="search-container">
                 <div class="search-box">
-                    <span class="search-icon" aria-hidden="true">🔍</span>
-                    <input type="search" id="search-input" placeholder="ابحث عن كود البانتون..." autocomplete="off" aria-label="Search Pantone code">
+                    <span class="search-icon">🔍</span>
+                    <input type="search" id="search-input" placeholder="ابحث عن كود البانتون أو اسمه..." autocomplete="off">
                 </div>
             </div>
 
-            <div class="filter-chips" id="filter-chips" role="group" aria-label="Filter colors">
-                <button type="button" class="chip active" onclick="filterCategory('all', this)" data-i18n="filter_all">الكل</button>
-                <button type="button" class="chip" onclick="filterCategory('blue', this)" data-i18n="filter_blue">أزرق وتركواز</button>
-                <button type="button" class="chip" onclick="filterCategory('green', this)" data-i18n="filter_green">أخضر</button>
-                <button type="button" class="chip" onclick="filterCategory('red_orange', this)" data-i18n="filter_red">أحمر وبرتقالي</button>
-                <button type="button" class="chip" onclick="filterCategory('yellow', this)" data-i18n="filter_yellow">أصفر وذهبي</button>
+            <div class="filter-chips" id="filter-chips">
+                <button type="button" class="chip active" onclick="filterCategory('all', this)">الكل</button>
+                <button type="button" class="chip" onclick="filterCategory('blue', this)">أزرق وتركواز</button>
+                <button type="button" class="chip" onclick="filterCategory('green', this)">أخضر</button>
+                <button type="button" class="chip" onclick="filterCategory('red_orange', this)">أحمر وبرتقالي</button>
+                <button type="button" class="chip" onclick="filterCategory('yellow', this)">أصفر وذهبي</button>
             </div>
 
             <div class="list-header">
-                <span data-i18n="pantone_list">قائمة أكواد البانتون</span>
-                <span id="color-count" class="badge" aria-live="polite">0</span>
+                <span>قائمة الألوان</span>
+                <span id="color-count" class="badge">0</span>
             </div>
-            <div id="color-list" class="color-list" aria-live="polite"></div>
-            <button type="button" id="load-more" class="btn btn-outline" style="display:none;margin:20px auto;width:100%;" onclick="loadMoreColors()" data-i18n="load_more">تحميل المزيد</button>
+            <div id="color-list" class="color-list"></div>
+            <button type="button" id="load-more" class="btn btn-outline" style="display:none;margin:20px auto;width:100%;" onclick="loadMoreColors()">تحميل المزيد</button>
         </section>
 
-        <!-- PDF MANAGEMENT -->
-        <section id="page-pdf" class="page" aria-label="PDF document manager">
-            <button type="button" class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
-            <h2 class="page-title" data-i18n="pdf_title">إدارة ملفات الـ PDF</h2>
+        <!-- PDF PAGE -->
+        <section id="page-pdf" class="page">
+            <button type="button" class="back-btn" onclick="navigate('home')">← رجوع</button>
+            <h2 class="page-title">إدارة ملفات الـ PDF</h2>
             <div id="drop-zone" class="drop-zone">
-                <p data-i18n="drag_drop">اسحب وأفلت ملفات PDF هنا أو</p>
-                <button type="button" class="btn btn-primary" onclick="document.getElementById('file-input').click()" data-i18n="browse">تصفح الملفات</button>
+                <p>اسحب وأفلت ملفات PDF هنا أو</p>
+                <button type="button" class="btn btn-primary" onclick="document.getElementById('file-input').click()">تصفح الملفات</button>
                 <input type="file" id="file-input" accept="application/pdf" multiple hidden>
             </div>
             <div id="pdf-list" class="pdf-list"></div>
         </section>
 
-        <!-- SOLVENT INFO -->
+        <!-- INFO PAGES -->
         <section id="page-info_solvent" class="page">
-            <button type="button" class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
+            <button type="button" class="back-btn" onclick="navigate('home')">← رجوع</button>
             <article class="info-card">
-                <h2 data-i18n="nav_solvent">معلومات عن أحبار السولفنت</h2>
+                <h2>معلومات عن أحبار السولفنت</h2>
                 <p id="solvent-text"></p>
             </article>
         </section>
 
-        <!-- FLEXO INFO -->
         <section id="page-info_flexo" class="page">
-            <button type="button" class="back-btn" onclick="navigate('home')">← <span data-i18n="back">رجوع</span></button>
+            <button type="button" class="back-btn" onclick="navigate('home')">← رجوع</button>
             <article class="info-card">
-                <h2 data-i18n="nav_flexo">معلومات عن طباعة الفليكسو</h2>
+                <h2>معلومات عن طباعة الفليكسو</h2>
                 <p id="flexo-text"></p>
             </article>
         </section>
     </main>
 
-    <!-- DETAILS BOTTOM SHEET -->
-    <div id="bottom-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="detail-code">
+    <!-- BOTTOM SHEET -->
+    <div id="bottom-sheet" class="bottom-sheet">
         <div class="sheet-drag-handle" onclick="closeDetail()"></div>
         <div class="sheet-header">
             <h2 id="detail-code">PANTONE 000 C</h2>
-            <button type="button" class="close-sheet" onclick="closeDetail()" aria-label="Close color details">×</button>
+            <button type="button" class="close-sheet" onclick="closeDetail()">×</button>
         </div>
         <div id="detail-color-box" class="detail-color-box">
             <div class="hex-badge" id="val-hex">#000000</div>
-            <div class="pms-badge">PMS Reference</div>
+            <div class="pms-badge">PMS</div>
             <div class="color-name-ar" id="detail-name">اسم اللون</div>
         </div>
         <div class="detail-values">
@@ -186,7 +176,7 @@
         </div>
         <div class="formula-section">
             <div class="formula-header">
-                <h3 data-i18n="ink_formula">تركيب الحبر</h3>
+                <h3>تركيب الحبر</h3>
                 <div class="qty-selector">
                     <button type="button" class="qty-btn active" onclick="setQty(1, this)">1 KG</button>
                     <button type="button" class="qty-btn" onclick="setQty(5, this)">5 KG</button>
@@ -194,103 +184,52 @@
                 </div>
             </div>
             <table class="formula-table">
-                <thead>
-                    <tr>
-                        <th data-i18n="th_ratio">النسبة</th>
-                        <th data-i18n="th_ink">الحبر (Ink)</th>
-                        <th data-i18n="th_qty">الكمية</th>
-                    </tr>
-                </thead>
+                <thead><tr><th>النسبة</th><th>الحبر</th><th>الكمية</th></tr></thead>
                 <tbody id="formula-body"></tbody>
             </table>
             <div class="sheet-actions">
-                <button type="button" class="btn btn-primary" onclick="copyFormula()">📋 <span data-i18n="copy">نسخ التركيبة</span></button>
-                <button type="button" class="btn btn-secondary" onclick="alert('ميزة التعديل ستتوفر قريباً')">⚙️ <span data-i18n="edit">تعديل / معايرة</span></button>
+                <button type="button" class="btn btn-primary" onclick="copyFormula()">📋 نسخ التركيبة</button>
+                <button type="button" class="btn btn-secondary admin-only" onclick="alert('سيتم تفعيل التعديل قريباً')">⚙️ تعديل</button>
             </div>
         </div>
     </div>
     <div id="sheet-overlay" class="overlay" onclick="closeDetail()"></div>
 
     <!-- AI ASSISTANT -->
-    <button type="button" id="ai-chat-btn" class="ai-chat-btn" onclick="toggleAIChat()" aria-label="Open Hayat AI Assistant">🤖</button>
+    <button type="button" id="ai-chat-btn" class="ai-chat-btn" onclick="toggleAIChat()">🤖</button>
     
-    <section id="ai-chat-box" class="ai-chat-box" aria-label="Hayat AI Assistant">
+    <section id="ai-chat-box" class="ai-chat-box">
         <div class="ai-chat-header">
             <div style="display:flex;align-items:center;gap:10px;">
                 <h3>🤖 مساعد Hayat الذكي</h3>
-                <button type="button" onclick="document.getElementById('api-settings-modal').style.display='flex'" style="background:rgba(255,255,255,.2);border-radius:5px;padding:4px 8px;font-size:12px;border:none;color:white;cursor:pointer;font-weight:bold;">⚙️ API</button>
+                <button type="button" class="admin-only" onclick="document.getElementById('api-settings-modal').style.display='flex'" style="background:rgba(255,255,255,.2);border-radius:5px;padding:4px 8px;font-size:12px;border:none;color:white;cursor:pointer;font-weight:bold;">⚙️ API</button>
             </div>
-            <button type="button" onclick="toggleAIChat()" aria-label="Close AI assistant">×</button>
+            <button type="button" onclick="toggleAIChat()">×</button>
         </div>
-        <div id="ai-chat-messages" class="ai-chat-messages" aria-live="polite">
-            <div class="ai-msg bot">أهلاً بك! أنا مساعدك الذكي. اسألني عن الأحبار أو صور لي لون/جهاز وسأحلله لك.</div>
+        <div id="ai-chat-messages" class="ai-chat-messages">
+            <div class="ai-msg bot">أهلاً بك! أنا مساعدك الذكي. يمكنك سؤالي شفهياً، أو تصوير لون لأخبرك بأقرب كود بانتون له.</div>
         </div>
-        <!-- AI INPUT WITH CAMERA & MIC -->
-        <div class="ai-chat-input" style="display: flex; gap: 5px; align-items: center;">
-            <button type="button" onclick="document.getElementById('camera-input').click()" style="background: var(--bg); color: var(--text); border: 1px solid var(--border); font-size: 18px; padding: 10px;" title="التقط صورة">📷</button>
+        <div class="ai-chat-input">
+            <button type="button" onclick="document.getElementById('camera-input').click()" style="background: var(--bg); color: var(--text); border: 1px solid var(--border); font-size: 18px; padding: 10px;">📷</button>
             <input type="file" id="camera-input" accept="image/*" capture="environment" hidden onchange="handleImageCapture(event)">
-            
-            <input type="text" id="ai-input" placeholder="اكتب سؤالك..." autocomplete="off" onkeypress="handleAIKeyPress(event)" aria-label="Your question" style="flex: 1;">
-            
-            <button type="button" id="mic-btn" onclick="startVoiceInput()" style="background: var(--bg); color: var(--text); border: 1px solid var(--border); font-size: 18px; padding: 10px;" title="تحدث">🎤</button>
-            
-            <button type="button" onclick="sendAIMessage()" style="background: var(--accent); color: white; border: none; padding: 10px 15px; border-radius: 11px; font-weight: bold; cursor: pointer;">إرسال</button>
+            <input type="text" id="ai-input" placeholder="اكتب أو استخدم المايك..." onkeypress="handleAIKeyPress(event)">
+            <button type="button" id="mic-btn" onclick="startVoiceInput()" style="background: var(--bg); color: var(--text); border: 1px solid var(--border); font-size: 18px; padding: 10px;">🎤</button>
+            <button type="button" onclick="sendAIMessage()" style="background: var(--accent); color: white; border: none; padding: 10px 15px; border-radius: 11px; font-weight: bold;">إرسال</button>
         </div>
     </section>
 
-    <!-- API SETTINGS MODAL -->
-    <div id="api-settings-modal" class="api-modal" role="dialog" aria-modal="true" aria-labelledby="api-modal-title">
+    <!-- API MODAL (Admin Only) -->
+    <div id="api-settings-modal" class="api-modal">
         <div class="api-modal-content">
-            <h3 id="api-modal-title">إعدادات الذكاء الاصطناعي</h3>
-            <p>إعداد اتصال مساعد Hayat الذكي (Google Gemini API Key).</p>
-            <input type="password" id="api-key-input" placeholder="أدخل الـ API Key هنا..." autocomplete="off" aria-label="API Key">
+            <h3>إعدادات الذكاء الاصطناعي (للمدير)</h3>
+            <p>أدخل مفتاح Gemini API.</p>
+            <input type="password" id="api-key-input" placeholder="API Key">
             <button type="button" class="btn btn-primary" onclick="saveAPIKey()">حفظ المفتاح</button>
             <button type="button" class="btn btn-secondary" onclick="document.getElementById('api-settings-modal').style.display='none'">إغلاق</button>
         </div>
     </div>
 
-    <!-- SCRIPTS -->
     <script src="data.js"></script>
-    <script src="app.js?v=15"></script>
-
-    <!-- THEME TOGGLE LOGIC -->
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const themeToggleBtn = document.getElementById('theme-toggle');
-            const currentTheme = localStorage.getItem('hayat_theme') || 'dark'; // Default to dark
-
-            if (currentTheme === 'light') {
-                document.body.classList.add('light-mode');
-                if(themeToggleBtn) themeToggleBtn.innerHTML = '🌙 <span data-i18n="theme">الوضع الليلي</span>';
-            } else {
-                document.body.classList.remove('light-mode');
-                if(themeToggleBtn) themeToggleBtn.innerHTML = '☀️ <span data-i18n="theme">الوضع النهاري</span>';
-            }
-
-            window.toggleTheme = function() {
-                const isLight = document.body.classList.contains('light-mode');
-                if (isLight) {
-                    document.body.classList.remove('light-mode');
-                    localStorage.setItem('hayat_theme', 'dark');
-                    if(themeToggleBtn) themeToggleBtn.innerHTML = '☀️ <span data-i18n="theme">الوضع النهاري</span>';
-                } else {
-                    document.body.classList.add('light-mode');
-                    localStorage.setItem('hayat_theme', 'light');
-                    if(themeToggleBtn) themeToggleBtn.innerHTML = '🌙 <span data-i18n="theme">الوضع الليلي</span>';
-                }
-            };
-        });
-    </script>
-
-    <!-- SERVICE WORKER REGISTRATION (OFFLINE MODE) -->
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js')
-                    .then(registration => console.log('Service Worker Registered'))
-                    .catch(err => console.log('Service Worker registration failed: ', err));
-            });
-        }
-    </script>
+    <script src="app.js?v=16"></script>
 </body>
 </html>
