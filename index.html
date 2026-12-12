@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -178,9 +177,11 @@
 
         <div class="sidebar-footer">
 
+            <!-- تم إضافة onclick="toggleTheme()" عشان يشتغل -->
             <button type="button"
                     id="theme-toggle"
                     class="btn btn-outline"
+                    onclick="toggleTheme()"
                     style="width:100%;margin-bottom:10px;">
                 🌙
                 <span data-i18n="theme">الوضع الليلي</span>
@@ -769,8 +770,37 @@
     ================================== -->
 
     <script src="data.js" defer></script>
+    <script src="app.js?v=14" defer></script>
 
-    <script src="app.js?v=12" defer></script>
+    <!-- سكريبت مخصص لتفعيل الوضع الليلي والنهاري فوراً -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const themeToggleBtn = document.getElementById('theme-toggle');
+            const currentTheme = localStorage.getItem('hayat_theme') || 'light';
 
+            // تطبيق الثيم المحفوظ عند فتح التطبيق
+            if (currentTheme === 'dark') {
+                document.documentElement.setAttribute('data-theme', 'dark');
+                if(themeToggleBtn) themeToggleBtn.innerHTML = '☀️ <span data-i18n="theme">الوضع النهاري</span>';
+            } else {
+                document.documentElement.removeAttribute('data-theme');
+            }
+
+            // دالة التبديل
+            window.toggleTheme = function() {
+                const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                
+                if (isDark) {
+                    document.documentElement.removeAttribute('data-theme');
+                    localStorage.setItem('hayat_theme', 'light');
+                    if(themeToggleBtn) themeToggleBtn.innerHTML = '🌙 <span data-i18n="theme">الوضع الليلي</span>';
+                } else {
+                    document.documentElement.setAttribute('data-theme', 'dark');
+                    localStorage.setItem('hayat_theme', 'dark');
+                    if(themeToggleBtn) themeToggleBtn.innerHTML = '☀️ <span data-i18n="theme">الوضع النهاري</span>';
+                }
+            };
+        });
+    </script>
 </body>
 </html>
