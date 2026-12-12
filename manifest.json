@@ -1,20 +1,45 @@
+
 {
-  "name": "Hayat Dispensing Ink",
-  "short_name": "Hayat",
+  "id": "./",
+  "name": "Hayat | Dispensing Ink Pro",
+  "short_name": "Hayat Ink Pro",
+  "description": "Professional Flexographic Ink Laboratory and Pantone Formula Management System.",
+  "lang": "ar",
+  "dir": "rtl",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0b1120",
-  "theme_color": "#14b8a6",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#080E19",
+  "theme_color": "#14B8A6",
+  "categories": [
+    "business",
+    "productivity",
+    "utilities"
+  ],
   "icons": [
     {
-      "src": "icon.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "icon.png.PNG",
-      "sizes": "192x192",
-      "type": "image/png"
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
+
