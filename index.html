@@ -5,37 +5,50 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#101827">
     <meta name="color-scheme" content="light dark">
-    <meta name="description" content="Hayat Dispensing Ink Pro - Professional Pantone Ink Formulations.">
+    <meta name="description" content="Hayat Dispensing Ink Pro">
     <title>Hayat | Dispensing Ink Pro 2026</title>
 
     <link rel="icon" type="image/png" href="icon.png">
     <link rel="apple-touch-icon" href="icon.png">
-    <link rel="apple-touch-icon" href="icon.png.PNG">
     <link rel="manifest" href="manifest.json">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    
+    <!-- تحديث رقم الكاش لـ 17 -->
+    <link rel="stylesheet" href="style.css?v=17">
 </head>
 
 <body>
+    <!-- سكريبت مسح الـ Service Worker القديم -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(registrations) {
+                for(let registration of registrations) {
+                    registration.unregister();
+                    console.log('Old Service Worker Unregistered');
+                }
+            });
+        }
+    </script>
+
     <a href="#main-content" class="skip-link">Skip to main content</a>
 
-    <!-- SPLASH SCREEN -->
-    <div id="splash-screen" role="status">
+    <!-- SPLASH SCREEN (بستايل مباشر لضمان عدم حدوث خلل) -->
+    <div id="splash-screen" style="position:fixed; inset:0; z-index:9999; background:var(--bg); display:flex; align-items:center; justify-content:center;" role="status">
         <div class="splash-content">
-            <img src="icon.png" onerror="this.src='icon.png.PNG'" alt="Logo" class="splash-logo">
+            <img src="icon.png" onerror="this.src='icon.png.PNG'" alt="Logo" class="splash-logo" style="max-width:105px;">
             <h1>Hayat Egypt 🇪🇬</h1>
             <p>Dispensing Ink Pro</p>
             <div class="loader"></div>
         </div>
     </div>
 
-    <!-- LOGIN SYSTEM OVERLAY (Phase 2) -->
-    <div id="login-overlay" class="login-overlay">
+    <!-- LOGIN SYSTEM OVERLAY (بستايل مباشر) -->
+    <div id="login-overlay" class="login-overlay" style="position:fixed; inset:0; z-index:99999; background:var(--bg); display:flex; align-items:center; justify-content:center;">
         <div class="login-card glass">
-            <img src="icon.png" onerror="this.src='icon.png.PNG'" alt="Logo" style="width: 70px; margin-bottom: 15px;">
+            <img src="icon.png" onerror="this.src='icon.png.PNG'" alt="Logo" style="width: 70px; margin-bottom: 15px; object-fit:contain;">
             <h2>مرحباً بك في Hayat</h2>
             <p>يرجى تسجيل الدخول للمتابعة</p>
             
@@ -55,7 +68,7 @@
             <div class="brand-text">
                 <div class="top-tag">FLEXO LAB</div>
                 <h1>Dispensing Ink</h1>
-                <p data-i18n="brand_sub">قاعدة بيانات تركيبات أحبار البانتون</p>
+                <p>قاعدة بيانات تركيبات أحبار البانتون</p>
             </div>
         </div>
         <div class="header-actions">
@@ -67,7 +80,7 @@
     <!-- SIDEBAR -->
     <aside id="sidebar" class="sidebar">
         <div class="sidebar-header">
-            <h2 data-i18n="menu">القائمة</h2>
+            <h2>القائمة</h2>
             <button type="button" class="close-btn" onclick="toggleSidebar()">×</button>
         </div>
         <nav>
@@ -145,7 +158,7 @@
             <button type="button" class="back-btn" onclick="navigate('home')">← رجوع</button>
             <article class="info-card">
                 <h2>معلومات عن أحبار السولفنت</h2>
-                <p id="solvent-text"></p>
+                <p id="solvent-text">أحبار السولفنت تعتمد على مذيبات كيميائية سريعة التبخر. تتميز بجفافها السريع جداً وقوتها على الأسطح غير المسامية مثل البلاستيك والأفلام المعدنية.</p>
             </article>
         </section>
 
@@ -153,7 +166,7 @@
             <button type="button" class="back-btn" onclick="navigate('home')">← رجوع</button>
             <article class="info-card">
                 <h2>معلومات عن طباعة الفليكسو</h2>
-                <p id="flexo-text"></p>
+                <p id="flexo-text">طباعة الفليكسو تستخدم ألواحاً مطاطية مرنة. تُستخدم في طباعة التغليف والأكياس البلاستيكية والكرتون، وتتميز بسرعتها العالية.</p>
             </article>
         </section>
     </main>
@@ -218,7 +231,7 @@
         </div>
     </section>
 
-    <!-- API MODAL (Admin Only) -->
+    <!-- API MODAL -->
     <div id="api-settings-modal" class="api-modal">
         <div class="api-modal-content">
             <h3>إعدادات الذكاء الاصطناعي (للمدير)</h3>
@@ -230,6 +243,15 @@
     </div>
 
     <script src="data.js"></script>
-    <script src="app.js?v=16"></script>
+    <script src="app.js?v=17"></script>
+
+    <!-- تسجيل الـ Service Worker من جديد -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW reg failed', err));
+            });
+        }
+    </script>
 </body>
 </html>
