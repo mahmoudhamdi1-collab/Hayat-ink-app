@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hayat-ink-pro-v17'; // تحديث إجباري
+const CACHE_NAME = 'hayat-ink-pro-v18'; // تحديث الإصدار لمسح الكاش القديم
 
 const ASSETS_TO_CACHE = [
     './', './index.html', './style.css', './app.js', './data.js', './manifest.json', './icon.png', './icon.png.PNG'
