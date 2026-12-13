@@ -17,10 +17,26 @@ function toast(msg) {
 }
 
 // ===== الدمج مع بيانات الأدمن المستوردة =====
+const refKey = s => String(s).replace(/^pantone\s+/i, '').replace(/^p\./i, '').replace(/(\d)\s*c$/i, '$1').trim().toLowerCase();
+const rgbStr = h => hexRgb(h).join(', ');
+function catOf(hex) {
+  const [r, g, b] = hexRgb(hex).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (d < .08 || l < .12 || l > .95) return 'neutral';
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
+  return h < 40 || h >= 320 ? 'red_orange' : h < 70 ? 'yellow' : h < 170 ? 'green' : h < 260 ? 'blue' : 'purple';
+}
 function loadColors() {
   let custom = [];
   try { custom = JSON.parse(store.get('hayat_custom', '[]')); } catch {}
-  const map = new Map(baseColors.map(c => [c.code, c]));
+  const refs = new Map(PANTONE_REF.map(r => [refKey(r[0]), r]));
+  const map = new Map();
+  // ألوان المصنع: الاسم والتركيبة من عندك، والـ HEX/RGB من المرجع الرسمي
+  baseColors.forEach(c => { const r = refs.get(refKey(c.code)); map.set(c.code, r ? { ...c, hex: r[1], rgb: rgbStr(r[1]) } : { ...c }); });
+  const used = new Set([...map.values()].map(c => refKey(c.code)));
+  PANTONE_REF.forEach(([label, hex]) => {
+    if (used.has(refKey(label))) return;
+    map.set(label, { code: label, name: hex, category: catOf(hex), hex, rgb: rgbStr(hex), cmyk: '—', verified: true, ref: true, formula: [] });
+  });
   custom.filter(validColor).forEach(c => map.set(c.code, { ...c, sum: formulaSum(c) }));
   allColors = [...map.values()];
 }
@@ -120,7 +136,7 @@ function renderList() {
   filtered.slice(0, shown).forEach(c => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'color-item';
     const info = document.createElement('div');
-    const code = document.createElement('div'); code.className = 'item-code'; code.textContent = c.code.startsWith('Batch') ? c.code : 'PANTONE ' + c.code;
+    const code = document.createElement('div'); code.className = 'item-code'; code.textContent = /^(Batch|Pantone)/i.test(c.code) ? c.code : 'PANTONE ' + c.code;
     const nm = document.createElement('div'); nm.className = 'item-name'; nm.textContent = c.name;
     info.append(code, nm);
     const sw = document.createElement('div'); sw.className = 'swatch'; sw.style.background = c.hex;
@@ -137,8 +153,10 @@ function showDetail(c, q = 1) {
   current = c; $('#d-code').textContent = c.code; $('#d-name').textContent = c.name;
   const box = $('#d-box'); box.style.background = c.hex; box.style.color = isLight(c.hex) ? '#000' : '#fff';
   $('#d-hex').textContent = c.hex; $('#d-rgb').textContent = c.rgb; $('#d-cmyk').textContent = c.cmyk;
-  const w = $('#d-warn'), sum = formulaSum(c);
-  if (Math.abs(sum - 100) > 0.1) { w.textContent = t('badsum').replace('%s', sum); w.hidden = false; }
+  const w = $('#d-warn'), sum = formulaSum(c), none = !c.formula.length;
+  $('#suggest-btn').hidden = !none; $('#copy-btn').hidden = none;
+  if (none) { w.textContent = 'لون مرجعي من داتا شيت بانتون (HEX/RGB رسميان). لا توجد تركيبة معتمدة له.'; w.hidden = false; }
+  else if (Math.abs(sum - 100) > 0.1) { w.textContent = t('badsum').replace('%s', sum); w.hidden = false; }
   else if (c.verified === false) { w.textContent = t('unverified'); w.hidden = false; } else w.hidden = true;
   setQty(q); $('#sheet').classList.add('open'); $('#overlay').classList.add('active');
 }
@@ -233,10 +251,10 @@ $('#cfg-save').addEventListener('click', () => {
   if (u && !/^https:\/\//.test(u)) return toast('الرابط لازم يبدأ بـ https://');
   store.set('hayat_ai_url', u); store.del('hayat_ai_key_sec'); $('#cfg-modal').hidden = true; toast('تم الحفظ');
 });
-async function sendAI() {
-  const inp = $('#ai-text'), text = inp.value.trim(); if (!text) return;
-  addMsg(text, 'user'); inp.value = '';
-  if (parseVoice(text)) return;
+async function sendAI(forced) {
+  const inp = $('#ai-text'), text = forced || inp.value.trim(); if (!text) return;
+  addMsg(text, 'user'); if (!forced) inp.value = '';
+  if (!forced && parseVoice(text)) return;
   const url = store.get('hayat_ai_url');
   if (!url) return addMsg('المساعد غير مُفعّل: يحتاج المدير لإدخال رابط السيرفر الوسيط.', 'bot');
   const wait = addMsg('...', 'bot');
@@ -244,10 +262,10 @@ async function sendAI() {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: text, lang, inks: [...new Set(allColors.flatMap(c => c.formula.map(i => i.c)))].slice(0, 60) }) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     wait.textContent = (await r.json()).text || 'لا توجد إجابة.';
-    if (/(بانتون|pantone)/i.test(text)) addMsg('⚠️ تركيبة تقديرية غير معتمدة. جرّبها في المعمل قبل الإنتاج.', 'bot');
+    if (forced || /(بانتون|pantone)/i.test(text)) addMsg('⚠️ تركيبة تقديرية غير معتمدة. جرّبها في المعمل قبل الإنتاج.', 'bot');
   } catch (e) { wait.textContent = 'تعذّر الاتصال بالمساعد (' + e.message + ')'; }
 }
-$('#send-btn').addEventListener('click', sendAI);
+$('#send-btn').addEventListener('click', () => sendAI());
 $('#ai-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) sendAI(); });
 
 // أوامر صوتية: لازم كلمة "بانتون/pantone" أو "P." قبل الرقم، وتطابق تام للكود
@@ -315,3 +333,8 @@ async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW', e));
 }
 init();
+
+$('#suggest-btn').addEventListener('click', () => {
+  if (!current) return; closeSheet(); toggleAI(true);
+  sendAI(`اقترح تركيبة تقديرية للون ${current.code} (HEX ${current.hex}, RGB ${current.rgb}) بالأحبار المتاحة. القيمة المرجعية ثابتة ولا تغيّرها.`);
+});
