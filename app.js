@@ -160,7 +160,7 @@ function showDetail(c, q = 1) {
   if (none) { w.textContent = 'لون مرجعي من داتا شيت بانتون (HEX/RGB رسميان). لا توجد تركيبة معتمدة له.'; w.hidden = false; }
   else if (Math.abs(sum - 100) > 0.1) { w.textContent = t('badsum').replace('%s', sum); w.hidden = false; }
   else if (c.verified === false) { w.textContent = t('unverified'); w.hidden = false; } else w.hidden = true;
-  setQty(q); $('#sheet').classList.add('open'); $('#overlay').classList.add('active');
+  setQty(q); renderSubstrate(); $('#sheet').classList.add('open'); $('#overlay').classList.add('active');
 }
 function setQty(q) {
   qty = q; $$('.qty-btn').forEach(b => { const on = +b.dataset.qty === q; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
@@ -170,7 +170,7 @@ function setQty(q) {
     [`${i.p}%`, i.c, `${(i.p / 100 * q).toFixed(3)} KG`].forEach((v, n) => { const td = document.createElement('td'); td.textContent = v; if (n === 1) td.style.fontWeight = 700; tr.appendChild(td); });
     frag.appendChild(tr);
   });
-  $('#f-body').appendChild(frag);
+  $('#f-body').appendChild(frag); renderWhatIf();
 }
 $$('.qty-btn').forEach(b => b.addEventListener('click', () => setQty(+b.dataset.qty)));
 $('#copy-btn').addEventListener('click', async () => {
@@ -327,10 +327,192 @@ $('#cam-input').addEventListener('change', e => {
   img.src = url;
 });
 
+// ===== دوال حسابية بحتة (تُختبر بشكل مستقل) =====
+// ==PURE-START==
+const toLin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+const fromLin = v => Math.round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055));
+function mixOnSubstrate(hex, s) {
+  const i = hexRgb(hex), b = hexRgb(s.base);
+  return '#' + i.map((v, k) => Math.max(0, Math.min(255, fromLin(toLin(v) * s.a + toLin(b[k]) * (1 - s.a)))).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+const NO_PIGMENT = /(alkol|alcohol|\bpm\b|solvent|vernik|varnish|wax|medium|thinner|retarder)/i;
+function whatIf(formula, name, x) {
+  const total = 100 + x, rows = formula.map(i => ({ c: i.c, b: i.p, a: i.p / total * 100 }));
+  const ex = rows.find(r => r.c === name);
+  if (ex) ex.a = (ex.b + x) / total * 100; else rows.push({ c: name, b: 0, a: x / total * 100 });
+  return { rows, strength: NO_PIGMENT.test(name) ? 10000 / total : null };
+}
+const normDigits = s => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const NUMW = { 'واحد': 1, 'اتنين': 2, 'اثنين': 2, 'تلاتة': 3, 'ثلاثة': 3, 'اربعة': 4, 'أربعة': 4, 'خمسة': 5, 'ستة': 6, 'سبعة': 7, 'تمانية': 8, 'ثمانية': 8, 'تسعة': 9, 'عشرة': 10, 'نص': 0.5, 'نصف': 0.5 };
+function parseQty(t) {
+  const m = t.match(new RegExp(`(\\d+(?:\\.\\d+)?|${Object.keys(NUMW).join('|')})\\s*(?:كيلو|كجم|كج|kg|kilo)`, 'i'));
+  if (!m) return { qty: null, rest: t };
+  const q = isNaN(+m[1]) ? NUMW[m[1]] : +m[1];
+  return { qty: q > 0 && q <= 1000 ? q : null, rest: t.replace(m[0], ' ') };
+}
+function parseCommand(raw) {
+  const { qty, rest } = parseQty(normDigits(raw));
+  const t = rest.replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  const has = re => re.test(t);
+  if (has(/(ايقاف|وقف|انهاء|اقفل|خلاص كده|بس كده)/)) return { type: 'stop' };
+  if (has(/(كرر|اعد|مره تانيه|اعيد)/)) return { type: 'repeat' };
+  if (has(/(السابق|ارجع|اللي قبله)/)) return { type: 'prev' };
+  if (has(/(^|\s)(تم|خلصت|التالي|كمل|اللي بعده)(\s|$)/)) return { type: 'next' };
+  const m = t.match(/(\d{2,5})/);
+  if (m) return { type: 'open', n: m[1], qty };
+  if (has(/(^|\s)(نعم|ايوه|اه|ابدا|يلا|ماشي)(\s|$)/)) return { type: 'yes' };
+  if (has(/(^|\s)(لا|الغي|مش عايز)(\s|$)/)) return { type: 'no' };
+  if (has(/(اقرا|التركيب|وصف)/)) return { type: 'read', qty };
+  if (qty) return { type: 'qty', qty };
+  return { type: 'ask', text: raw };
+}
+function findByDigits(list, n) {
+  const cand = list.filter(c => (String(c.code).match(/\d+/) || [])[0] === n);
+  return cand.find(c => new RegExp(`^(pantone\\s+|p\\.)?${n}(\\s*c)?$`, 'i').test(c.code)) || cand[0] || null;
+}
+const gr = (p, q) => Math.round(p * q * 100) / 10; // p% من q كجم بالجرام (دقة 0.1)
+function formulaSpeech(c, q) {
+  if (!c.formula.length) return { ok: false, text: `بانتون ${c.code}. لا توجد تركيبة معتمدة لهذا اللون.` };
+  const sum = Math.round(c.formula.reduce((s, i) => s + i.p, 0) * 100) / 100;
+  if (Math.abs(sum - 100) > 0.1) return { ok: false, text: `تحذير. مجموع نسب ${c.code} هو ${sum} بالمئة وليس مئة. لا تستخدم هذه التركيبة قبل مراجعة المعمل.` };
+  return { ok: true, text: (c.verified === false ? 'تحذير: تركيبة غير معتمدة. ' : '') + `بانتون ${c.code}. لكل ${q} كيلو: ` + c.formula.map(i => `${i.c}، ${gr(i.p, q)} جرام`).join('. ثم ') + '. هل تريد بدء الخلط؟' };
+}
+const stepSpeech = (i, k, n, q) => `الخطوة ${k + 1} من ${n}. ${i.c}. ${gr(i.p, q)} جرام. قل تم للانتقال.`;
+// ==PURE-END==
+
+// ===== 3) محاكاة الخامة =====
+let substrate = 'paper';
+function buildSubstrates() {
+  const box = $('#sub-chips'); box.replaceChildren();
+  SUBSTRATES.forEach(s => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip sub-chip'; b.dataset.sub = s.id; b.textContent = s.ar;
+    b.onclick = () => { substrate = s.id; renderSubstrate(); }; box.appendChild(b);
+  });
+}
+function subInfo() {
+  const s = SUBSTRATES.find(x => x.id === substrate) || SUBSTRATES[0], out = mixOnSubstrate(current.hex, s);
+  const a = toLab(...hexRgb(current.hex)), b = toLab(...hexRgb(out));
+  return { s, out, de: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) };
+}
+function renderSubstrate() {
+  if (!current) return;
+  const { s, out, de } = subInfo();
+  $('#sub-ref').style.background = current.hex; $('#sub-out').style.background = out; $('#sub-out').classList.toggle('metal', !!s.metal);
+  $('#sub-note').textContent = s.a === 1 ? 'الخامة المرجعية: لا يوجد فرق.' : `ΔE تقريبي ${de.toFixed(1)} (${de < 2 ? 'غير ملحوظ' : de < 5 ? 'ملحوظ' : 'كبير'}). محاكاة تقريبية على الشاشة، والحكم النهائي بجهاز القياس.`;
+  $$('.sub-chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.sub === substrate));
+}
+$('#sub-ai').addEventListener('click', () => {
+  if (!current) return; const { s, out, de } = subInfo();
+  const f = current.formula.length ? current.formula.map(i => `${i.c} ${i.p}%`).join('، ') : 'لا توجد تركيبة';
+  closeSheet(); toggleAI(true);
+  sendAI(`اللون ${current.code} (HEX ${current.hex}) على خامة "${s.ar}" يظهر تقريباً ${out} (ΔE ${de.toFixed(1)}). التركيبة: ${f}. اقترح اتجاه تعديل بسيط على الأحبار فقط بدون أرقام جديدة، ووضّح أنه تقدير يحتاج تجربة.`);
+});
+
+// ===== 7) ماذا لو =====
+function buildWhatIf() {
+  const names = [...new Set(allColors.flatMap(c => c.formula.map(i => i.c)))].sort((a, b) => (NO_PIGMENT.test(b) - NO_PIGMENT.test(a)) || a.localeCompare(b));
+  const sel = $('#wi-add'); sel.replaceChildren();
+  names.forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; sel.appendChild(o); });
+  sel.addEventListener('change', renderWhatIf); $('#wi-pct').addEventListener('input', renderWhatIf);
+}
+function wiState() { return { name: $('#wi-add').value, x: parseFloat($('#wi-pct').value) }; }
+function renderWhatIf() {
+  const box = $('#wi'); if (!current) return;
+  box.hidden = !current.formula.length; if (box.hidden) return;
+  const { name, x } = wiState(), tb = $('#wi-body'), note = $('#wi-note'); tb.replaceChildren();
+  if (!name || !(x > 0 && x <= 100)) { note.textContent = 'ادخل نسبة بين 0.1 و 100'; return; }
+  const { rows, strength } = whatIf(current.formula, name, x);
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+    [r.c, r.b.toFixed(2) + '%', r.a.toFixed(2) + '%'].forEach(v => { const td = document.createElement('td'); td.textContent = v; if (r.c === name) td.style.fontWeight = 700; tr.appendChild(td); });
+    tb.appendChild(tr);
+  });
+  note.textContent = `الكمية المضافة: ${gr(x, qty)} جم على كل ${qty} كجم. ` + (strength ? `قوة اللون ≈ ${strength.toFixed(0)}% من الأصل (حساب خطي تقريبي).` : 'إضافة حبر: تزيد حصته في اللون، وتحتاج تجربة.');
+}
+$('#wi-ai').addEventListener('click', () => {
+  if (!current) return; const { name, x } = wiState(); if (!(x > 0 && x <= 100)) return toast('ادخل نسبة صحيحة');
+  const { rows, strength } = whatIf(current.formula, name, x);
+  const calc = rows.map(r => `${r.c}: ${r.b.toFixed(2)}% إلى ${r.a.toFixed(2)}%`).join('، ');
+  closeSheet(); toggleAI(true);
+  sendAI(`التركيبة ${current.code}. أُضيف ${x}% من ${name} على وزن الخلطة. الحساب الدقيق للنسب: ${calc}.` + (strength ? ` قوة اللون ≈ ${strength.toFixed(0)}%.` : '') + ` اشرح باختصار التأثير المتوقع نوعياً على اللزوجة وسرعة الجفاف وقوة اللون والالتصاق. لا تذكر أي أرقام جديدة غير الواردة هنا، ووضّح أنها تقديرات تحتاج تجربة.`);
+});
+
+// ===== 4) الوضع الصوتي بدون يدين =====
+const hf = { on: false, speaking: false, busy: false, color: null, qty: 1, step: -1, await: false };
+let hfRec = null, wl = null;
+const hfState = s => { $('#hf-state').textContent = { listen: '🎧 يستمع... قل أمرك', talk: '🔊 يتكلم...', think: '⏳ جاري التنفيذ...' }[s] || ''; };
+async function keepAwake(on) { try { if (on) wl = await navigator.wakeLock.request('screen'); else { await wl?.release(); wl = null; } } catch {} }
+document.addEventListener('visibilitychange', () => { if (hf.on && document.visibilityState === 'visible') keepAwake(true); });
+function speak(text) {
+  return new Promise(res => {
+    if (!('speechSynthesis' in window)) return res();
+    speechSynthesis.cancel();
+    const L = { ar: 'ar-EG', en: 'en-US', tr: 'tr-TR' }[lang], u = new SpeechSynthesisUtterance(text); u.lang = L; u.rate = .95;
+    const v = speechSynthesis.getVoices().find(x => x.lang.replace('_', '-').toLowerCase().startsWith(L.slice(0, 2)));
+    if (v) u.voice = v; u.onend = u.onerror = () => res(); speechSynthesis.speak(u);
+  });
+}
+function stopRec() { const r = hfRec; hfRec = null; try { r?.abort(); } catch {} }
+async function say(text) { addMsg(text, 'bot'); hf.speaking = true; hfState('talk'); stopRec(); await speak(text); hf.speaking = false; }
+function listen() {
+  if (!hf.on || hf.speaking || hf.busy || hfRec) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
+  const r = new SR(); hfRec = r; r.lang = { ar: 'ar-EG', en: 'en-US', tr: 'tr-TR' }[lang]; r.interimResults = false;
+  r.onresult = e => { hf.busy = true; hfState('think'); handleVoice(e.results[0][0].transcript).catch(console.warn).finally(() => { hf.busy = false; listen(); }); };
+  r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { toast('اسمح باستخدام المايك'); stopHF(); } };
+  r.onend = () => { if (hfRec === r) hfRec = null; if (hf.on && !hf.speaking && !hf.busy) setTimeout(listen, 400); };
+  try { r.start(); hfState('listen'); } catch { hfRec = null; }
+}
+async function startHF() {
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) return toast('المتصفح لا يدعم التعرف على الصوت');
+  hf.on = true; $('#hf-bar').hidden = false; keepAwake(true); toggleAI(false);
+  await say('الوضع الصوتي شغال. قل: افتح بانتون، ثم رقم اللون، ثم الكمية بالكيلو.'); listen();
+}
+function stopHF() {
+  hf.on = false; hf.step = -1; hf.await = false; stopRec(); try { speechSynthesis.cancel(); } catch {}
+  $('#hf-bar').hidden = true; keepAwake(false); $$('#f-body tr').forEach(r => r.classList.remove('hf-cur'));
+}
+const hilite = k => $$('#f-body tr').forEach((r, n) => { r.classList.toggle('hf-cur', n === k); if (n === k) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+async function readFormula() { const r = formulaSpeech(hf.color, hf.qty); hf.await = r.ok; hf.step = -1; hilite(-1); return say(r.text); }
+async function sayStep() {
+  const f = hf.color.formula;
+  if (hf.step >= f.length) { hf.step = -1; hilite(-1); return say(`تم الانتهاء من كل الأحبار. الوزن الكلي ${gr(100, hf.qty)} جرام.`); }
+  hilite(hf.step); return say(stepSpeech(f[hf.step], hf.step, f.length, hf.qty));
+}
+async function handleVoice(raw) {
+  const c = parseCommand(raw); addMsg('🎤 ' + raw, 'user');
+  switch (c.type) {
+    case 'stop': stopHF(); return say('تم إيقاف الوضع الصوتي.');
+    case 'open': {
+      const col = findByDigits(allColors, c.n); if (!col) return say(`لم أجد بانتون ${c.n}.`);
+      hf.color = col; hf.qty = c.qty || 1; showDetail(col, hf.qty); return readFormula();
+    }
+    case 'qty': case 'read':
+      if (!hf.color) return say('افتح لوناً أولاً. قل: افتح بانتون ورقم اللون.');
+      if (c.qty) { hf.qty = c.qty; showDetail(hf.color, hf.qty); } return readFormula();
+    case 'yes': if (hf.await) { hf.await = false; hf.step = 0; return sayStep(); } return say('لا يوجد شيء للتأكيد.');
+    case 'no': hf.await = false; return say('تمام، تم الإلغاء.');
+    case 'next': if (hf.step < 0) return say('ابدأ الخلط أولاً.'); hf.step++; return sayStep();
+    case 'prev': if (hf.step < 0) return say('ابدأ الخلط أولاً.'); hf.step = Math.max(0, hf.step - 1); return sayStep();
+    case 'repeat': return hf.step >= 0 ? sayStep() : hf.color ? readFormula() : say('لا يوجد شيء لتكراره.');
+    default: {
+      const url = store.get('hayat_ai_url'); if (!url) return say('المساعد الذكي غير مفعّل.');
+      let out;
+      try {
+        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: c.text, lang, inks: [...new Set(allColors.flatMap(x => x.formula.map(i => i.c)))].slice(0, 60) }) });
+        if (!r.ok) throw new Error(r.status); out = ((await r.json()).text || 'لا توجد إجابة.').replace(/[*#`_]/g, '').slice(0, 450);
+      } catch { out = 'تعذّر الاتصال بالمساعد.'; }
+      return say(out);
+    }
+  }
+}
+$('#hf-btn').addEventListener('click', () => hf.on ? stopHF() : startHF());
+$('#hf-stop').addEventListener('click', stopHF);
+
 // ===== التشغيل =====
 async function init() {
   const hideSplash = () => { const sp = $('#splash'); if (sp) { sp.style.opacity = 0; setTimeout(() => sp.remove(), 500); } };
-  try { loadColors(); checkAuth(); applyLang(); }
+  try { loadColors(); buildSubstrates(); buildWhatIf(); checkAuth(); applyLang(); }
   catch (e) { console.error('init', e); toast('حدث خطأ في التحميل: ' + e.message); }
   hideSplash();
   try { db = await openDB(); loadPDFs(); } catch { console.warn('IndexedDB unavailable'); }
