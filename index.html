@@ -22,7 +22,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <div id="splash" role="status" aria-label="Loading">
@@ -114,6 +114,13 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
   <div id="d-box" class="d-box"><span class="hex-badge" id="d-hex"></span><span class="pms-badge">PMS</span><div id="d-name" class="d-name"></div></div>
   <div class="d-values"><div class="val"><span>RGB</span><strong id="d-rgb"></strong></div><div class="val"><span>CMYK</span><strong id="d-cmyk"></strong></div></div>
   <div id="d-warn" class="warn" role="alert" hidden></div>
+  <section class="sub" aria-label="محاكاة الخامة">
+    <h3>🧪 محاكاة الخامة</h3>
+    <div id="sub-chips" class="chips" role="group" aria-label="الخامة"></div>
+    <div class="sub-prev"><div><i id="sub-ref"></i><span>المرجع (ورق أبيض)</span></div><div><i id="sub-out"></i><span>على الخامة</span></div></div>
+    <p id="sub-note" class="muted"></p>
+    <button type="button" class="btn btn-outline" id="sub-ai">🤖 اقترح تعديلاً (تقديري)</button>
+  </section>
   <div class="formula">
     <div class="formula-head"><h3 data-i18n="formula">تركيب الحبر</h3>
       <div class="qty" role="group" aria-label="الكمية">
@@ -122,6 +129,12 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
         <button type="button" class="qty-btn" data-qty="10">10 KG</button>
       </div></div>
     <div class="table-wrap"><table class="ftable"><thead><tr><th data-i18n="pct">النسبة</th><th data-i18n="ink">الحبر</th><th data-i18n="amt">الكمية</th></tr></thead><tbody id="f-body"></tbody></table></div>
+    <details id="wi" class="wi"><summary>🧪 ماذا لو؟ (حساب النسب دقيق)</summary>
+      <div class="wi-row"><label for="wi-add">أضف</label><select id="wi-add"></select><input id="wi-pct" type="number" inputmode="decimal" min="0.1" max="100" step="0.5" value="10" aria-label="النسبة"><span>%</span></div>
+      <div class="table-wrap"><table class="ftable"><thead><tr><th>الحبر</th><th>قبل</th><th>بعد</th></tr></thead><tbody id="wi-body"></tbody></table></div>
+      <p id="wi-note" class="wi-note"></p>
+      <button type="button" class="btn btn-outline" id="wi-ai">🤖 اشرح التأثير (تقديري)</button>
+    </details>
     <button type="button" class="btn btn-primary" id="copy-btn" data-i18n="copy">📋 نسخ التركيبة</button>
     <button type="button" class="btn btn-outline" id="suggest-btn" hidden>🤖 اقترح تركيبة تقديرية</button>
   </div>
@@ -133,6 +146,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
     <div><button type="button" class="admin-only ai-cfg" id="ai-cfg-btn">⚙️ AI</button>
     <button type="button" class="ai-x" data-close="ai" aria-label="إغلاق">×</button></div></div>
   <div id="ai-msgs" class="ai-msgs" aria-live="polite"></div>
+  <button type="button" class="hf-btn" id="hf-btn">🎧 وضع بدون يدين</button>
   <div class="ai-input">
     <button type="button" class="ai-ib" id="cam-btn" aria-label="التقط صورة">📷</button>
     <input type="file" id="cam-input" accept="image/*" capture="environment" hidden>
@@ -152,9 +166,10 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
   </div>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="hf-bar" class="hf-bar" hidden><span id="hf-state" aria-live="polite"></span><button type="button" id="hf-stop">إيقاف</button></div>
 
-<script src="data.js?v=23"></script>
-<script src="pantone-data.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="data.js?v=24"></script>
+<script src="pantone-data.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
