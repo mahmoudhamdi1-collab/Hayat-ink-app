@@ -28,12 +28,14 @@ function catOf(hex) {
 function loadColors() {
   let custom = [];
   try { custom = JSON.parse(store.get('hayat_custom', '[]')); } catch {}
-  const refs = new Map(PANTONE_REF.map(r => [refKey(r[0]), r]));
+  const REF = typeof PANTONE_REF !== 'undefined' ? PANTONE_REF : [];
+  if (!REF.length) setTimeout(() => toast('ملف pantone-data.js غير موجود، تظهر ألوان المصنع فقط'), 800);
+  const refs = new Map(REF.map(r => [refKey(r[0]), r]));
   const map = new Map();
   // ألوان المصنع: الاسم والتركيبة من عندك، والـ HEX/RGB من المرجع الرسمي
   baseColors.forEach(c => { const r = refs.get(refKey(c.code)); map.set(c.code, r ? { ...c, hex: r[1], rgb: rgbStr(r[1]) } : { ...c }); });
   const used = new Set([...map.values()].map(c => refKey(c.code)));
-  PANTONE_REF.forEach(([label, hex]) => {
+  REF.forEach(([label, hex]) => {
     if (used.has(refKey(label))) return;
     map.set(label, { code: label, name: hex, category: catOf(hex), hex, rgb: rgbStr(hex), cmyk: '—', verified: true, ref: true, formula: [] });
   });
@@ -327,14 +329,16 @@ $('#cam-input').addEventListener('change', e => {
 
 // ===== التشغيل =====
 async function init() {
-  loadColors(); checkAuth(); applyLang();
+  const hideSplash = () => { const sp = $('#splash'); if (sp) { sp.style.opacity = 0; setTimeout(() => sp.remove(), 500); } };
+  try { loadColors(); checkAuth(); applyLang(); }
+  catch (e) { console.error('init', e); toast('حدث خطأ في التحميل: ' + e.message); }
+  hideSplash();
   try { db = await openDB(); loadPDFs(); } catch { console.warn('IndexedDB unavailable'); }
-  const sp = $('#splash'); sp.style.opacity = 0; setTimeout(() => sp.remove(), 500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW', e));
 }
-init();
-
 $('#suggest-btn').addEventListener('click', () => {
   if (!current) return; closeSheet(); toggleAI(true);
   sendAI(`اقترح تركيبة تقديرية للون ${current.code} (HEX ${current.hex}, RGB ${current.rgb}) بالأحبار المتاحة. القيمة المرجعية ثابتة ولا تغيّرها.`);
 });
+window.addEventListener('error', () => { const sp = $('#splash'); if (sp) sp.remove(); });
+init();
