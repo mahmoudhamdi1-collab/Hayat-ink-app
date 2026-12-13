@@ -27,3 +27,12 @@ const baseColors = [
 const formulaSum = c => Math.round(c.formula.reduce((s, i) => s + i.p, 0) * 100) / 100;
 baseColors.forEach(c => { c.sum = formulaSum(c); if (Math.abs(c.sum - 100) > 0.1) console.warn(`[Hayat] ${c.code}: مجموع النسب ${c.sum}%`); });
 Object.freeze(baseColors);
+
+// خامات الطباعة للمحاكاة: base = لون الخامة، a = قدرة تغطية الحبر (1 = مرجع). قيم تقريبية قابلة للمعايرة.
+const SUBSTRATES = Object.freeze([
+  { id: 'paper', ar: 'ورق أبيض', base: '#FFFFFF', a: 1 },
+  { id: 'pe_white', ar: 'PE أبيض', base: '#F4F4F2', a: .96 },
+  { id: 'pet_clear', ar: 'PET شفاف', base: '#FFFFFF', a: .9 },
+  { id: 'kraft', ar: 'ورق كرافت', base: '#B38B5D', a: .85 },
+  { id: 'foil', ar: 'فويل / ميتالايز', base: '#B9BCC0', a: .65, metal: true }
+]);
