@@ -131,3 +131,16 @@ body.is-admin .ai-cfg.admin-only{display:inline-flex!important}
 .hf-bar{position:fixed;inset-inline:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;z-index:3500;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;background:var(--accent-d);color:#fff;border-radius:16px;font-weight:800;box-shadow:0 8px 25px rgba(0,0,0,.4)}
 .hf-bar button{min-height:44px;padding:0 18px;border:none;border-radius:12px;background:#fff;color:#7f1d1d;font-weight:800}
 .hf-cur{background:var(--soft);outline:2px solid var(--accent);outline-offset:-2px}
+
+.qc-form{display:grid;gap:6px;margin-bottom:12px}.qc-form label{font-weight:700;font-size:13px}
+.qc-form input,.qc-form select{min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid var(--border2);background:var(--panel)}
+#page-qc .row{margin:10px 0}.qc-guide{font-weight:800;color:var(--accent);margin:8px 0;min-height:24px}
+.qc-canvas-wrap{border-radius:12px;overflow:hidden;border:1px solid var(--border);background:var(--panel)}
+#qc-canvas{display:block;width:100%;height:auto;touch-action:manipulation}#qc-canvas[width="0"]{display:none}
+.qc-result{margin:14px 0;padding:14px;border:1px solid var(--border2);border-radius:16px;background:var(--panel)}
+.qc-badge{display:inline-block;padding:8px 16px;border-radius:12px;font-size:18px;font-weight:800;color:#fff;margin-bottom:6px}
+.qc-badge.ok,b.ok{background:#15803D}.qc-badge.mid,b.mid{background:#B45309}.qc-badge.bad,b.bad{background:#B91C1C}
+.qc-de{font-weight:700;margin:4px 0}.qc-line{margin:8px 0;font-size:14px}.qc-hints{margin:0 20px 8px;font-size:14px}
+.qc-result .warn{margin:8px 0}.qc-actions .btn,.qc-result>.btn{width:100%}.qc-result>.btn{margin-top:8px}
+.qc-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid var(--border);font-size:13px}
+.qc-row b{color:#fff;padding:3px 10px;border-radius:8px;white-space:nowrap}.qc-h{margin:18px 0 6px}.qc-tol{margin:12px 0}
