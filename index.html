@@ -22,7 +22,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <div id="splash" role="status" aria-label="Loading">
@@ -57,6 +57,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
   <div class="sidebar-head"><h2 data-i18n="menu">القائمة</h2><button type="button" class="close-btn" data-close="sidebar" aria-label="إغلاق">×</button></div>
   <ul class="nav-links">
     <li><button type="button" data-nav="home">🏠 <span data-i18n="nav_home">الرئيسية</span></button></li>
+    <li><button type="button" data-nav="qc">✅ <span>فحص الجودة</span></button></li>
     <li class="admin-only"><button type="button" data-nav="pdf">📄 <span data-i18n="nav_pdf">ملفات PDF</span></button></li>
     <li><button type="button" data-nav="solvent">🧪 <span data-i18n="nav_solvent">معلومات السولفنت</span></button></li>
     <li><button type="button" data-nav="flexo">🖨️ <span data-i18n="nav_flexo">معلومات الفليكسو</span></button></li>
@@ -96,6 +97,29 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
       <button type="button" class="btn btn-primary" id="pick-pdf" data-i18n="browse">تصفح الملفات</button>
       <input type="file" id="pdf-input" accept="application/pdf" multiple hidden></div>
     <div id="pdf-list" class="pdf-list"></div>
+  </section>
+
+  <section id="page-qc" class="page">
+    <button type="button" class="back-btn" data-nav="home"><span class="arrow">→</span> <span data-i18n="back">رجوع</span></button>
+    <h2 class="page-title">✅ فحص جودة الطباعة</h2>
+    <div class="qc-form">
+      <label for="qc-code">كود البانتون</label><input id="qc-code" type="text" placeholder="مثال: 300 أو P.300 C" autocomplete="off">
+      <label for="qc-job">الشغلة / الماكينة (اختياري)</label><input id="qc-job" type="text" autocomplete="off">
+      <label for="qc-mode">طريقة المقارنة</label>
+      <select id="qc-mode"><option value="same">المرجع المعتمد في نفس الصورة (الأدق)</option><option value="saved">مرجع محفوظ على الجهاز</option></select>
+      <p id="qc-std-state" class="muted"></p>
+    </div>
+    <div class="row"><button type="button" class="btn btn-primary" id="qc-shot">📷 صوّر</button><button type="button" class="btn btn-secondary" id="qc-gal">🖼️ من المعرض</button></div>
+    <input type="file" id="qc-file" accept="image/*" capture="environment" hidden><input type="file" id="qc-file-g" accept="image/*" hidden>
+    <p id="qc-guide" class="qc-guide" aria-live="polite"></p>
+    <div class="qc-canvas-wrap"><canvas id="qc-canvas" width="0" height="0"></canvas></div>
+    <div class="row"><button type="button" class="btn btn-secondary" id="qc-undo">↩️ تراجع</button><button type="button" class="btn btn-secondary" id="qc-reset">🗑️ صورة جديدة</button></div>
+    <div id="qc-result" class="qc-result" hidden></div>
+    <details class="admin-only qc-tol"><summary>حدود القبول (ΔE2000)</summary>
+      <div class="wi-row"><label for="qc-t1">مقبول ≤</label><input id="qc-t1" type="number" step="0.5" min="0.5"><label for="qc-t2">مرفوض ></label><input id="qc-t2" type="number" step="0.5" min="0.5"></div>
+      <p class="muted">اضبطها حسب مواصفة العميل.</p></details>
+    <h3 class="qc-h">سجل الفحوصات</h3><div id="qc-log"></div>
+    <button type="button" class="btn btn-secondary admin-only" id="qc-csv">⬇️ تصدير CSV</button>
   </section>
 
   <section id="page-solvent" class="page">
@@ -168,8 +192,8 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="hf-bar" class="hf-bar" hidden><span id="hf-state" aria-live="polite"></span><button type="button" id="hf-stop">إيقاف</button></div>
 
-<script src="data.js?v=24"></script>
-<script src="pantone-data.js?v=24"></script>
-<script src="app.js?v=24"></script>
+<script src="data.js?v=25"></script>
+<script src="pantone-data.js?v=25"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
