@@ -509,6 +509,156 @@ async function handleVoice(raw) {
 $('#hf-btn').addEventListener('click', () => hf.on ? stopHF() : startHF());
 $('#hf-stop').addEventListener('click', stopHF);
 
+// ==PURE2-START==
+function de2000(l1, l2) {
+  const [L1, a1, b1] = l1, [L2, a2, b2] = l2, rad = Math.PI / 180, deg = 180 / Math.PI;
+  const C1 = Math.hypot(a1, b1), C2 = Math.hypot(a2, b2), Cb = (C1 + C2) / 2;
+  const G = .5 * (1 - Math.sqrt(Cb ** 7 / (Cb ** 7 + 25 ** 7)));
+  const a1p = (1 + G) * a1, a2p = (1 + G) * a2, C1p = Math.hypot(a1p, b1), C2p = Math.hypot(a2p, b2);
+  const hue = (b, a) => { if (!b && !a) return 0; const x = Math.atan2(b, a) * deg; return x < 0 ? x + 360 : x; };
+  const h1 = hue(b1, a1p), h2 = hue(b2, a2p), dL = L2 - L1, dC = C2p - C1p;
+  let dh = 0; if (C1p * C2p) { dh = h2 - h1; if (dh > 180) dh -= 360; else if (dh < -180) dh += 360; }
+  const dH = 2 * Math.sqrt(C1p * C2p) * Math.sin(dh * rad / 2), Lb = (L1 + L2) / 2, Cbp = (C1p + C2p) / 2;
+  let hb; if (!(C1p * C2p)) hb = h1 + h2; else if (Math.abs(h1 - h2) <= 180) hb = (h1 + h2) / 2; else hb = (h1 + h2 + (h1 + h2 < 360 ? 360 : -360)) / 2;
+  const T = 1 - .17 * Math.cos((hb - 30) * rad) + .24 * Math.cos(2 * hb * rad) + .32 * Math.cos((3 * hb + 6) * rad) - .2 * Math.cos((4 * hb - 63) * rad);
+  const dTh = 30 * Math.exp(-(((hb - 275) / 25) ** 2)), Rc = 2 * Math.sqrt(Cbp ** 7 / (Cbp ** 7 + 25 ** 7));
+  const Sl = 1 + .015 * (Lb - 50) ** 2 / Math.sqrt(20 + (Lb - 50) ** 2), Sc = 1 + .045 * Cbp, Sh = 1 + .015 * Cbp * T, Rt = -Math.sin(2 * dTh * rad) * Rc;
+  return Math.sqrt((dL / Sl) ** 2 + (dC / Sc) ** 2 + (dH / Sh) ** 2 + Rt * (dC / Sc) * (dH / Sh));
+}
+function sampleMedian(d, w, h, x, y, r) {
+  const ch = [[], [], []], ls = [];
+  for (let j = Math.max(0, y - r); j <= Math.min(h - 1, y + r); j++) for (let i = Math.max(0, x - r); i <= Math.min(w - 1, x + r); i++) {
+    const k = (j * w + i) * 4; ch[0].push(d[k]); ch[1].push(d[k + 1]); ch[2].push(d[k + 2]); ls.push(.299 * d[k] + .587 * d[k + 1] + .114 * d[k + 2]);
+  }
+  const med = a => { a = a.slice().sort((p, q) => p - q); return a[a.length >> 1]; };
+  const m = ls.reduce((s, v) => s + v, 0) / ls.length;
+  return { rgb: ch.map(med), sd: Math.sqrt(ls.reduce((s, v) => s + (v - m) ** 2, 0) / ls.length) };
+}
+const normToWhite = (rgb, w) => rgb.map((v, k) => fromLin(Math.min(1, toLin(v) / Math.max(toLin(w[k]), 1e-4))));
+const qcVerdict = (de, t1, t2) => de <= t1 ? 'pass' : de <= t2 ? 'warn' : 'fail';
+function strengthIdx(s, p) {
+  const ds = Math.hypot(100 - s[0], s[1], s[2]), dp = Math.hypot(100 - p[0], p[1], p[2]);
+  return ds < 8 ? null : dp / ds * 100;
+}
+function dirHints(dL, da, db, th = 1) {
+  const d = [], h = [];
+  if (dL <= -th) { d.push('أغمق من المرجع'); h.push('قلّل قوة اللون (خفّف بالورنيش/المذيب) أو راجع سمك الطبقة'); }
+  else if (dL >= th) { d.push('أفتح من المرجع'); h.push('زوّد قوة الصبغة أو قلّل التخفيف'); }
+  if (da >= th) { d.push('أميل للأحمر/الماجنتا'); h.push('قلّل الأحمر/الماجنتا'); } else if (da <= -th) { d.push('أميل للأخضر'); h.push('قلّل الأخضر/السيان أو زوّد الماجنتا'); }
+  if (db >= th) { d.push('أميل للأصفر'); h.push('قلّل الأصفر'); } else if (db <= -th) { d.push('أميل للأزرق'); h.push('قلّل الأزرق/السيان أو زوّد الأصفر'); }
+  return { d, h };
+}
+// ==PURE2-END==
+
+// ===== فحص جودة الطباعة (Inline QC) =====
+const qc = { src: null, pts: [], tol: [2, 4], last: null };
+try { const t = JSON.parse(store.get('hayat_qc_tol', 'null')); if (Array.isArray(t) && t[0] > 0 && t[1] >= t[0]) qc.tol = t; } catch {}
+const stdAll = () => { try { return JSON.parse(store.get('hayat_qc_std', '{}')); } catch { return {}; } };
+const qcLogAll = () => { try { return JSON.parse(store.get('hayat_qc_log', '[]')); } catch { return []; } };
+const qcSteps = () => $('#qc-mode').value === 'saved' ? ['الورق الأبيض (بدون طباعة)', 'الطبعة'] : ['الورق الأبيض (بدون طباعة)', 'المرجع المعتمد', 'الطبعة'];
+function qcCode() {
+  const raw = $('#qc-code').value.trim(), n = (normDigits(raw).match(/\d{2,5}/) || [])[0], col = n ? findByDigits(allColors, n) : null;
+  return { key: col ? col.code : raw, col };
+}
+function qcGuide() {
+  const s = qcSteps(), g = $('#qc-guide');
+  g.textContent = !qc.src ? 'صوّر الطبعة والمرجع المعتمد والورق الأبيض في نفس الصورة.' : qc.pts.length < s.length ? `اضغط على الصورة: (${qc.pts.length + 1}) ${s[qc.pts.length]}` : 'تم التحليل.';
+}
+function qcStdState() {
+  const { key } = qcCode(), sv = key && stdAll()[key];
+  $('#qc-std-state').textContent = sv ? `✅ يوجد مرجع محفوظ لـ ${key} (${new Date(sv.ts).toLocaleDateString('ar-EG')})` : 'لا يوجد مرجع محفوظ لهذا الكود.';
+}
+function qcDraw() {
+  const cv = $('#qc-canvas'); if (!qc.src) return; cv.width = qc.src.width; cv.height = qc.src.height;
+  const c = cv.getContext('2d'); c.drawImage(qc.src, 0, 0); const R = Math.max(8, Math.round(cv.width * .02));
+  qc.pts.forEach((p, i) => { c.lineWidth = 4; c.strokeStyle = ['#fff', '#14B8A6', '#F59E0B'][i % 3]; c.beginPath(); c.arc(p.x, p.y, R, 0, 7); c.stroke(); c.fillStyle = '#000'; c.font = `bold ${R}px sans-serif`; c.fillText(i + 1, p.x + R + 4, p.y - R); });
+}
+function qcLoad(file) {
+  if (!file) return; const img = new Image(), url = URL.createObjectURL(file);
+  img.onerror = () => { URL.revokeObjectURL(url); toast('تعذّر قراءة الصورة'); };
+  img.onload = () => {
+    const k = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    qc.src = c; qc.pts = []; $('#qc-result').hidden = true; qcDraw(); qcGuide();
+  };
+  img.src = url;
+}
+function qcShot(gallery) {
+  if ($('#qc-mode').value === 'saved' && !stdAll()[qcCode().key]) return toast('مفيش مرجع محفوظ لهذا الكود. اختر "المرجع في نفس الصورة".');
+  $(gallery ? '#qc-file-g' : '#qc-file').click();
+}
+$('#qc-shot').addEventListener('click', () => qcShot(false)); $('#qc-gal').addEventListener('click', () => qcShot(true));
+['#qc-file', '#qc-file-g'].forEach(s => $(s).addEventListener('change', e => { qcLoad(e.target.files[0]); e.target.value = ''; }));
+$('#qc-code').addEventListener('input', qcStdState); $('#qc-mode').addEventListener('change', () => { qc.pts = []; $('#qc-result').hidden = true; qcDraw(); qcGuide(); });
+$('#qc-undo').addEventListener('click', () => { qc.pts.pop(); $('#qc-result').hidden = true; qcDraw(); qcGuide(); });
+$('#qc-reset').addEventListener('click', () => { qc.src = null; qc.pts = []; $('#qc-result').hidden = true; const cv = $('#qc-canvas'); cv.width = cv.height = 0; qcGuide(); });
+$('#qc-canvas').addEventListener('click', e => {
+  if (!qc.src || qc.pts.length >= qcSteps().length) return;
+  const cv = e.currentTarget, r = cv.getBoundingClientRect();
+  qc.pts.push({ x: Math.round((e.clientX - r.left) * cv.width / r.width), y: Math.round((e.clientY - r.top) * cv.height / r.height) });
+  qcDraw(); qcGuide(); if (qc.pts.length === qcSteps().length) qcCompute();
+});
+const hex2 = rgb => '#' + rgb.map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('').toUpperCase();
+function qcCompute() {
+  const steps = qcSteps(), { width: w, height: h } = qc.src, d = qc.src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const R = Math.max(5, Math.round(Math.min(w, h) * .012)), S = qc.pts.map(p => sampleMedian(d, w, h, p.x, p.y, R)), white = S[0].rgb, warns = [];
+  if (white[0] * .299 + white[1] * .587 + white[2] * .114 < 140) warns.push('الإضاءة ضعيفة: الورق الأبيض ظاهر غامق. صوّر في إضاءة أقوى.');
+  if (Math.min(...white) > 250) warns.push('الأبيض محروق (إضاءة زائدة أو وهج). قلّل الإضاءة أو غيّر زاوية الصورة.');
+  S.forEach((s, i) => { if (s.sd > 14) warns.push(`نقطة "${steps[i]}" مش في منطقة ملساء، اختر مكاناً متجانساً.`); });
+  const norm = S.map(s => normToWhite(s.rgb, white)), labs = norm.map(n => toLab(...n)), prt = labs[labs.length - 1], saved = $('#qc-mode').value === 'saved', { key } = qcCode();
+  let std, stdHex; if (saved) { const sv = stdAll()[key]; std = sv.lab; stdHex = sv.hex; } else { std = labs[1]; stdHex = hex2(norm[1]); }
+  const de = de2000(std, prt), dL = prt[0] - std[0], da = prt[1] - std[1], db = prt[2] - std[2], str = strengthIdx(std, prt);
+  qc.last = { key, mode: saved ? 'saved' : 'same', de, dL, da, db, str, verdict: qcVerdict(de, qc.tol[0], qc.tol[1]), warns, stdHex, prtHex: hex2(norm[norm.length - 1]), stdLab: std, ...dirHints(dL, da, db) };
+  qcShow(qc.last);
+}
+function mk(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+function qcShow(r) {
+  const box = $('#qc-result'); box.hidden = false; box.replaceChildren();
+  const V = { pass: ['✅ مقبول', 'ok'], warn: ['⚠️ حدّي: راجع بجهاز القياس', 'mid'], fail: ['❌ مرفوض', 'bad'] }[r.verdict];
+  box.appendChild(mk('div', 'qc-badge ' + V[1], V[0]));
+  box.appendChild(mk('p', 'qc-de', `ΔE2000 = ${r.de.toFixed(1)}   (الحدود: مقبول ≤ ${qc.tol[0]}، مرفوض > ${qc.tol[1]})`));
+  const sw = mk('div', 'sub-prev'); [['المرجع', r.stdHex], ['الطبعة', r.prtHex]].forEach(([l, c]) => { const d = mk('div'), i = mk('i'); i.style.background = c; d.append(i, mk('span', '', l)); sw.appendChild(d); }); box.appendChild(sw);
+  if (r.d.length) box.appendChild(mk('p', 'qc-line', 'الطبعة: ' + r.d.join('، ') + `  (ΔL ${r.dL.toFixed(1)} · Δa ${r.da.toFixed(1)} · Δb ${r.db.toFixed(1)})`)); else box.appendChild(mk('p', 'qc-line', 'لا يوجد ميل لوني ملحوظ.'));
+  if (r.str != null) box.appendChild(mk('p', 'qc-line', `مؤشر قوة اللون ≈ ${r.str.toFixed(0)}% (${r.str >= 100 ? 'أقوى' : 'أضعف'} بحوالي ${Math.abs(r.str - 100).toFixed(0)}%). مؤشر بصري من الكاميرا، مش كثافة بجهاز Densitometer.`));
+  else box.appendChild(mk('p', 'qc-line', 'اللون فاتح جداً: مؤشر القوة غير موثوق.'));
+  if (r.h.length && r.verdict !== 'pass') { const u = mk('ul', 'qc-hints'); r.h.forEach(x => u.appendChild(mk('li', '', x))); box.append(mk('p', 'qc-line', 'اتجاه التصحيح (اتجاه فقط، جرّب بكميات صغيرة):'), u); }
+  r.warns.forEach(x => box.appendChild(mk('p', 'warn', '⚠️ ' + x)));
+  box.appendChild(mk('p', 'muted', 'نتيجة أولية بالكاميرا. لو الحالة حدّية أو مرفوضة، أكدها بجهاز القياس.'));
+  const row = mk('div', 'row qc-actions');
+  const b1 = mk('button', 'btn btn-primary', '💾 سجّل الفحص'); b1.type = 'button'; b1.onclick = qcSave;
+  const b2 = mk('button', 'btn btn-outline', '🤖 اشرح واقترح'); b2.type = 'button'; b2.onclick = qcAsk;
+  row.append(b1, b2); box.appendChild(row);
+  if (r.mode === 'same') { const b3 = mk('button', 'btn btn-secondary admin-only', '⭐ اعتمد هذه الصورة كمرجع محفوظ'); b3.type = 'button'; b3.onclick = qcSetStd; box.appendChild(b3); }
+}
+function qcSave() {
+  const r = qc.last; if (!r) return; const log = qcLogAll();
+  log.unshift({ t: Date.now(), code: r.key || '-', job: $('#qc-job').value.trim(), mode: r.mode, de: +r.de.toFixed(2), dL: +r.dL.toFixed(2), da: +r.da.toFixed(2), db: +r.db.toFixed(2), str: r.str == null ? '' : Math.round(r.str), v: r.verdict, who: store.get('hayat_role', '') });
+  store.set('hayat_qc_log', JSON.stringify(log.slice(0, 300))); renderQcLog(); toast('تم تسجيل الفحص');
+}
+function qcSetStd() {
+  const r = qc.last; if (!r || !r.key) return toast('اكتب كود البانتون أولاً');
+  const all = stdAll(); all[r.key] = { lab: r.stdLab, hex: r.stdHex, ts: Date.now() }; store.set('hayat_qc_std', JSON.stringify(all)); qcStdState(); toast('تم حفظ المرجع على هذا الجهاز');
+}
+function qcAsk() {
+  const r = qc.last, c = qcCode().col, f = c && c.formula.length ? c.formula.map(i => `${i.c} ${i.p}%`).join('، ') : 'غير معروفة';
+  toggleAI(true); sendAI(`فحص جودة للون ${r.key || ''}: ΔE2000 ${r.de.toFixed(1)} والنتيجة ${{ pass: 'مقبول', warn: 'حدّي', fail: 'مرفوض' }[r.verdict]}. الطبعة ${r.d.join('، ') || 'قريبة من المرجع'}. التركيبة: ${f}. اشرح الأسباب المحتملة (سمك الطبقة، اللزوجة، الخامة) واقترح خطوات تصحيح نوعية بدون أرقام جديدة، ووضّح أنها تقديرات تحتاج تجربة.`);
+}
+function renderQcLog() {
+  const box = $('#qc-log'); box.replaceChildren(); const log = qcLogAll().slice(0, 15);
+  if (!log.length) return box.appendChild(mk('p', 'muted', 'لا توجد فحوصات مسجلة.'));
+  log.forEach(e => { const d = mk('div', 'qc-row'); d.append(mk('span', '', `${new Date(e.t).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })} · ${e.code}${e.job ? ' · ' + e.job : ''}`), mk('b', { pass: 'ok', warn: 'mid', fail: 'bad' }[e.v], `ΔE ${e.de}`)); box.appendChild(d); });
+}
+$('#qc-csv').addEventListener('click', () => {
+  const rows = [['التاريخ', 'الكود', 'الشغلة', 'الطريقة', 'dE2000', 'dL', 'da', 'db', 'مؤشر القوة', 'النتيجة', 'المستخدم'], ...qcLogAll().map(e => [new Date(e.t).toISOString(), e.code, e.job, e.mode, e.de, e.dL, e.da, e.db, e.str, e.v, e.who])];
+  const csv = '\ufeff' + rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'hayat_qc_log.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+['#qc-t1', '#qc-t2'].forEach(s => $(s).addEventListener('change', () => {
+  const a = parseFloat($('#qc-t1').value), b = parseFloat($('#qc-t2').value);
+  if (a > 0 && b >= a) { qc.tol = [a, b]; store.set('hayat_qc_tol', JSON.stringify(qc.tol)); toast('تم حفظ الحدود'); } else toast('الحد الأعلى لازم يكون أكبر من أو يساوي الأدنى');
+}));
+$('#qc-t1').value = qc.tol[0]; $('#qc-t2').value = qc.tol[1]; qcGuide(); qcStdState(); renderQcLog();
+
 // ===== التشغيل =====
 async function init() {
   const hideSplash = () => { const sp = $('#splash'); if (sp) { sp.style.opacity = 0; setTimeout(() => sp.remove(), 500); } };
