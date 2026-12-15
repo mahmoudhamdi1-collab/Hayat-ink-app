@@ -66,6 +66,7 @@ function checkAuth() {
   const role = store.get('hayat_role');
   document.body.classList.toggle('is-admin', role === 'admin');
   $('#login').hidden = !!role;
+  if (role && typeof maybeSrvPrompt === 'function') setTimeout(maybeSrvPrompt, 300);
   if (!role) $('#login-hint').textContent = store.get('hayat_pin') ? '' : 'أول دخول كمدير: اختر كلمة مرور (6 أحرف على الأقل).';
   updateRole();
 }
@@ -102,6 +103,7 @@ function navigate(id) {
   if (id === 'pdf' && !document.body.classList.contains('is-admin')) return toast('هذه الصفحة للمدير فقط');
   $$('.page').forEach(p => p.classList.remove('active')); $(`#page-${id}`)?.classList.add('active');
   toggleSidebar(false); scrollTo(0, 0);
+  if (id === 'shift') shiftEnter();
 }
 function closeSheet() { $('#sheet').classList.remove('open'); $('#overlay').classList.remove('active'); }
 function closeTarget(n) {
@@ -257,15 +259,12 @@ async function sendAI(forced) {
   const inp = $('#ai-text'), text = forced || inp.value.trim(); if (!text) return;
   addMsg(text, 'user'); if (!forced) inp.value = '';
   if (!forced && parseVoice(text)) return;
-  const url = store.get('hayat_ai_url');
-  if (!url) return addMsg('المساعد غير مُفعّل: يحتاج المدير لإدخال رابط السيرفر الوسيط.', 'bot');
+  if (!srv.token) { openSrvLogin('سجّل دخولك لاستخدام المساعد الذكي.'); return addMsg('سجّل دخولك الأول لاستخدام المساعد الذكي.', 'bot'); }
   const wait = addMsg('...', 'bot');
   try {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: text, lang, inks: [...new Set(allColors.flatMap(c => c.formula.map(i => i.c)))].slice(0, 60) }) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    wait.textContent = (await r.json()).text || 'لا توجد إجابة.';
+    wait.textContent = (await api('/ai', { prompt: text, lang, inks: [...new Set(allColors.flatMap(c => c.formula.map(i => i.c)))].slice(0, 60) })).text || 'لا توجد إجابة.';
     if (forced || /(بانتون|pantone)/i.test(text)) addMsg('⚠️ تركيبة تقديرية غير معتمدة. جرّبها في المعمل قبل الإنتاج.', 'bot');
-  } catch (e) { wait.textContent = 'تعذّر الاتصال بالمساعد (' + e.message + ')'; }
+  } catch (e) { wait.textContent = e.status === 401 ? 'انتهت الجلسة، سجّل دخولك.' : 'تعذّر الاتصال بالمساعد: ' + errMsg(e); }
 }
 $('#send-btn').addEventListener('click', () => sendAI());
 $('#ai-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) sendAI(); });
@@ -496,12 +495,10 @@ async function handleVoice(raw) {
     case 'prev': if (hf.step < 0) return say('ابدأ الخلط أولاً.'); hf.step = Math.max(0, hf.step - 1); return sayStep();
     case 'repeat': return hf.step >= 0 ? sayStep() : hf.color ? readFormula() : say('لا يوجد شيء لتكراره.');
     default: {
-      const url = store.get('hayat_ai_url'); if (!url) return say('المساعد الذكي غير مفعّل.');
+      if (!srv.token) return say('سجّل دخولك الأول لاستخدام المساعد.');
       let out;
-      try {
-        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: c.text, lang, inks: [...new Set(allColors.flatMap(x => x.formula.map(i => i.c)))].slice(0, 60) }) });
-        if (!r.ok) throw new Error(r.status); out = ((await r.json()).text || 'لا توجد إجابة.').replace(/[*#`_]/g, '').slice(0, 450);
-      } catch { out = 'تعذّر الاتصال بالمساعد.'; }
+      try { out = ((await api('/ai', { prompt: c.text, lang, inks: [...new Set(allColors.flatMap(x => x.formula.map(i => i.c)))].slice(0, 60) })).text || 'لا توجد إجابة.').replace(/[*#`_]/g, '').slice(0, 450); }
+      catch (e) { out = 'تعذّر الاتصال بالمساعد.'; }
       return say(out);
     }
   }
@@ -659,12 +656,251 @@ $('#qc-csv').addEventListener('click', () => {
 }));
 $('#qc-t1').value = qc.tol[0]; $('#qc-t2').value = qc.tol[1]; qcGuide(); qcStdState(); renderQcLog();
 
+// ==PURE3-START==
+function encodeWav16(f32, sr) {
+  const n = f32.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, f32[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true); }
+  return buf;
+}
+const bytesToB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+// ==PURE3-END==
+
+// ===== الخادم: الدخول والطلبات =====
+const DEFAULT_SERVER = 'https://hayat-ai.mahmoud-hamdi1.workers.dev';
+const SH = ['A', 'B', 'C'], SHIFT_HRS = { A: '12 ص – 8 ص', B: '8 ص – 4 م', C: '4 م – 12 ص' };
+const nextS = s => SH[(SH.indexOf(s) + 1) % 3], prevS = s => SH[(SH.indexOf(s) + 2) % 3];
+const srv = { token: null, me: null, exp: 0, shift: null, locked: false, since: 0, timer: null, shown: new Set(), queue: [] };
+const ERR = { unauthorized: 'انتهت الجلسة، سجّل دخولك', bad_credentials: 'الاسم أو كلمة المرور غير صحيحة', too_many_attempts: 'محاولات كتير. استنى 15 دقيقة', locked: 'الشات مقفول من المدير', slow_down: 'بطّئ شوية وجرّب تاني', bad_target: 'وردية غير صحيحة', empty: 'اكتب رسالة', bad_image: 'الصورة غير صالحة', exists: 'الاسم موجود بالفعل', bad_pin: 'كلمة المرور 6 إلى 12 حرف أو رقم', bad_name: 'اسم غير صالح', busy: 'خدمة التفريغ مشغولة، اكتب الرسالة', transcribe_failed: 'تعذّر تفريغ الصوت، اكتب الرسالة', too_large: 'الملف كبير', server_not_configured: 'السيرفر غير مُعدّ بعد', forbidden: 'غير مسموح' };
+const errMsg = e => ERR[e.code] || 'تعذّر الاتصال بالسيرفر';
+const fmtT = ts => new Date(ts).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' });
+const srvBase = () => (store.get('hayat_ai_url') || DEFAULT_SERVER).replace(/\/+$/, '');
+const srvSave = () => store.set('hayat_srv', JSON.stringify({ token: srv.token, me: srv.me, exp: srv.exp }));
+
+async function api(path, body, opts = {}) {
+  const h = {}; if (body) h['Content-Type'] = 'application/json'; if (srv.token && !opts.anon) h.Authorization = 'Bearer ' + srv.token;
+  const r = await fetch(srvBase() + path, { method: body ? 'POST' : 'GET', headers: h, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
+  if (!r) { const e = new Error('network'); e.code = 'network'; throw e; }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && !opts.anon) srvLogout(true);
+  if (!r.ok) { const e = new Error(d.error || 'HTTP ' + r.status); e.status = r.status; e.code = d.error; throw e; }
+  return d;
+}
+function openSrvLogin(msg) { $('#srv-msg').textContent = msg || ''; $('#srv-login').hidden = false; setTimeout(() => $('#srv-name').focus(), 50); }
+$('#srv-form').addEventListener('submit', async e => {
+  e.preventDefault(); const name = $('#srv-name').value.trim(), pin = $('#srv-pin').value; if (!name || !pin) return;
+  const b = $('#srv-go'); b.disabled = true;
+  try {
+    const d = await api('/auth/login', { name, pin }, { anon: true });
+    Object.assign(srv, { token: d.token, me: d.me, exp: d.exp }); srvSave(); $('#srv-pin').value = ''; $('#srv-login').hidden = true; srvStart(); toast('أهلاً ' + d.me.name);
+  } catch (er) { $('#srv-msg').textContent = errMsg(er); } finally { b.disabled = false; }
+});
+$('#srv-skip').addEventListener('click', () => { $('#srv-login').hidden = true; });
+$('#sh-login-btn').addEventListener('click', () => openSrvLogin());
+$('#sh-logout').addEventListener('click', () => srvLogout(false));
+function srvLogout(expired) {
+  clearInterval(srv.timer); Object.assign(srv, { token: null, me: null, exp: 0, shift: null, locked: false, since: 0, queue: [] }); srv.shown.clear();
+  store.del('hayat_srv'); $('#ho-modal').hidden = true; document.body.style.overflow = ''; $('#chat-list').replaceChildren(); $('#ho-targets').dataset.cur = '';
+  updateShiftUI(); if (expired) openSrvLogin('انتهت الجلسة، سجّل دخولك تاني.');
+}
+function srvStart() {
+  clearInterval(srv.timer); srv.since = 0; srv.shown.clear(); srv.queue = []; $('#chat-list').replaceChildren();
+  updateShiftUI(); pollNow(); srv.timer = setInterval(pollNow, 15000);
+}
+let srvPrompted = false;
+function maybeSrvPrompt() {
+  if (srvPrompted || srv.token || !store.get('hayat_role')) return;
+  srvPrompted = true; openSrvLogin('سجّل دخولك لاستلام رسائل الورديات واستخدام المساعد.');
+}
+function srvInit() {
+  try { const s = JSON.parse(store.get('hayat_srv', 'null')); if (s && s.token && s.exp > Date.now()) { Object.assign(srv, { token: s.token, me: s.me, exp: s.exp }); srvStart(); return; } } catch {}
+  updateShiftUI(); maybeSrvPrompt();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && srv.token) pollNow(); });
+
+// ===== واجهة الورديات =====
+function shiftEnter() { updateShiftUI(); if (srv.token) { shTab(document.querySelector('.sh-tab[aria-selected=true]')?.dataset.tab || 'handover'); pollNow(); } }
+function updateShiftUI() {
+  const on = !!srv.token; $('#sh-guest').hidden = on; $('#sh-app').hidden = !on; if (!on) return;
+  const admin = srv.me.role === 'admin';
+  $('#sh-user').textContent = srv.me.name + (admin ? ' (مدير)' : '');
+  $('#sh-shift').textContent = srv.shift ? `الوردية ${srv.shift} · ${SHIFT_HRS[srv.shift]}` : '...';
+  $('#sh-lock').hidden = !srv.locked;
+  $$('.sh-adm').forEach(el => { el.hidden = !admin; }); $$('.sh-tech').forEach(el => { el.hidden = admin; });
+  if (srv.shift && !admin) buildTargets();
+  const lk = srv.locked && !admin; $('#chat-text').disabled = lk; $('#chat-send').disabled = lk; $('#chat-lock-note').hidden = !lk;
+  $('#chat-lock-btn').textContent = srv.locked ? '🔓 فتح الشات' : '🔒 قفل الشات';
+}
+let hoTo = null;
+function buildTargets() {
+  const box = $('#ho-targets'), cur = srv.shift; if (box.dataset.cur === cur) return; box.dataset.cur = cur; box.replaceChildren();
+  [[nextS(cur), 'التالية'], [prevS(cur), 'السابقة']].forEach(([s, l], i) => {
+    const b = mk('button', 'chip' + (i === 0 ? ' active' : ''), `${l}: ${s} (${SHIFT_HRS[s]})`); b.type = 'button'; if (i === 0) hoTo = s;
+    b.onclick = () => { hoTo = s; $$('#ho-targets .chip').forEach(x => x.classList.toggle('active', x === b)); }; box.appendChild(b);
+  });
+}
+function shTab(t) {
+  $$('.sh-tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t)); $$('.sh-pane').forEach(p => { p.hidden = p.id !== 'tab-' + t; });
+  if (t === 'handover') loadInbox(); if (t === 'admin') { loadLog(true); loadUsers(); }
+}
+$$('.sh-tab').forEach(b => b.addEventListener('click', () => shTab(b.dataset.tab)));
+function msgCard(m, o = {}) {
+  const c = mk('div', 'msg ' + m.kind + (m.urgent ? ' urgent' : '')), head = mk('div', 'msg-h');
+  head.append(mk('b', '', m.from_name), mk('span', 'muted', (m.kind === 'handover' ? `${m.from_shift} ← ${m.to_shift} · ` : m.kind === 'announce' ? '📢 إعلان · ' : '') + fmtT(m.ts)));
+  c.append(head, mk('p', 'msg-t', m.text));
+  if (m.has_img) {
+    const b = mk('button', 'btn btn-secondary', '🖼️ عرض الصورة'); b.type = 'button';
+    b.onclick = async () => { b.disabled = true; try { const d = await api('/api/img?id=' + m.id), i = mk('img', 'msg-img'); i.alt = 'صورة مرفقة'; i.src = d.img; b.replaceWith(i); } catch (e) { toast(errMsg(e)); b.disabled = false; } };
+    c.appendChild(b);
+  }
+  if (o.note) c.appendChild(mk('span', 'muted', o.note));
+  return c;
+}
+async function loadInbox() {
+  try {
+    const d = await api('/api/inbox'), box = $('#ho-inbox'); box.replaceChildren();
+    if (!d.items.length) box.appendChild(mk('p', 'muted', 'لا توجد رسائل لوردية الحالية.'));
+    d.items.forEach(m => box.appendChild(msgCard(m, { note: m.acked ? '✅ تم الاستلام' : '⏳ لم تُستلم بعد' })));
+  } catch (e) { if (e.status !== 401) toast(errMsg(e)); }
+}
+function appendChat(list) {
+  const box = $('#chat-list'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 80; list.forEach(m => box.appendChild(msgCard(m)));
+  if (near || !box.scrollTop) box.scrollTop = box.scrollHeight;
+}
+async function pollNow() {
+  if (!srv.token) return;
+  try {
+    const d = await api('/api/poll?since=' + srv.since); srv.shift = d.shift; srv.locked = d.locked; updateShiftUI();
+    if (d.chat.length) { srv.since = d.chat.at(-1).id; appendChat(d.chat); }
+    d.inbox.forEach(m => { if (!srv.shown.has(m.id)) { srv.shown.add(m.id); srv.queue.push(m); } }); showNext();
+  } catch {}
+}
+// إشعار قوي بيغطي الشاشة ومينفعش يتقفل غير بالاستلام
+function showNext() {
+  const modal = $('#ho-modal'); if (!modal.hidden || !srv.queue.length) return;
+  const m = srv.queue[0]; modal.hidden = false; document.body.style.overflow = 'hidden';
+  $('#ho-m-title').textContent = m.kind === 'announce' ? '📢 إعلان عاجل من المدير' : `📨 تسليم وردية من ${m.from_name} (${m.from_shift} ← ${m.to_shift})`;
+  $('#ho-m-time').textContent = fmtT(m.ts) + (srv.queue.length > 1 ? `  ·  متبقي ${srv.queue.length - 1} رسالة` : '');
+  $('#ho-m-text').textContent = m.text; const im = $('#ho-m-img'); im.hidden = true; im.removeAttribute('src');
+  if (m.has_img) api('/api/img?id=' + m.id).then(d => { if (srv.queue[0] === m) { im.src = d.img; im.hidden = false; } }).catch(() => {});
+  try { navigator.vibrate?.([250, 120, 250]); } catch {} $('#ho-m-ack').focus();
+}
+$('#ho-m-ack').addEventListener('click', async () => {
+  const m = srv.queue[0]; if (!m) return; const b = $('#ho-m-ack'); b.disabled = true;
+  try { await api('/api/ack', { ids: [m.id] }); srv.queue.shift(); $('#ho-modal').hidden = true; document.body.style.overflow = ''; showNext(); if (!$('#tab-handover').hidden) loadInbox(); }
+  catch (e) { toast(errMsg(e)); } finally { b.disabled = false; }
+});
+$('#ho-m-read').addEventListener('click', () => { const m = srv.queue[0]; if (m) speak(m.text); });
+
+// ===== تسليم وردية: صوت + صورة =====
+const ho = { img: null }, vr = { mr: null, stream: null, chunks: [], t0: 0, timer: null, wav: null };
+function recStatus(t) { $('#ho-rec-state').textContent = t || ''; }
+$('#ho-mic').addEventListener('click', () => { if (vr.mr && vr.mr.state === 'recording') vr.mr.stop(); else recStart(); });
+async function recStart() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('المتصفح لا يدعم التسجيل الصوتي');
+  try { vr.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('اسمح باستخدام المايك'); }
+  vr.chunks = []; vr.wav = null; $('#ho-retry').hidden = true; vr.mr = new MediaRecorder(vr.stream);
+  vr.mr.ondataavailable = e => { if (e.data && e.data.size) vr.chunks.push(e.data); }; vr.mr.onstop = recDone; vr.mr.start(); vr.t0 = Date.now();
+  $('#ho-mic').classList.add('recording'); $('#ho-mic').textContent = '⏹️ إيقاف';
+  vr.timer = setInterval(() => { const s = Math.floor((Date.now() - vr.t0) / 1000); recStatus(`🔴 يسجّل ${s} ث (الحد 60)`); if (s >= 60) vr.mr.stop(); }, 500);
+}
+async function blobToWavB64(blob) {
+  const AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, ac = new AC(), ab = await blob.arrayBuffer();
+  const dec = await new Promise((res, rej) => { const p = ac.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); try { ac.close(); } catch {}
+  const sr = 16000, off = new OAC(1, Math.max(1, Math.ceil(dec.duration * sr)), sr), src = off.createBufferSource(); src.buffer = dec; src.connect(off.destination); src.start();
+  const out = await off.startRendering(); return bytesToB64(new Uint8Array(encodeWav16(out.getChannelData(0), sr)));
+}
+async function recDone() {
+  clearInterval(vr.timer); vr.stream.getTracks().forEach(t => t.stop()); $('#ho-mic').classList.remove('recording'); $('#ho-mic').textContent = '🎤 تسجيل صوتي';
+  if (!vr.chunks.length) return recStatus('لم يُسجَّل صوت.');
+  recStatus('⏳ جاري تحويل الصوت لنص...');
+  try { vr.wav = await blobToWavB64(new Blob(vr.chunks, { type: vr.mr.mimeType || 'audio/mp4' })); await recTranscribe(); }
+  catch (e) { recStatus('⚠️ ' + (e.code ? errMsg(e) : 'تعذّر معالجة الصوت، اكتب الرسالة.')); $('#ho-retry').hidden = !vr.wav; }
+}
+async function recTranscribe() {
+  const d = await api('/api/transcribe', { audio: vr.wav, lang }), ta = $('#ho-text');
+  if (!d.text) { recStatus('لم أسمع كلاماً واضحاً. سجّل تاني أو اكتب.'); return; }
+  ta.value = (ta.value ? ta.value + '\n' : '') + d.text; $('#ho-retry').hidden = true; recStatus('✅ تم التحويل. راجع النص وصحّحه قبل الإرسال.');
+}
+$('#ho-retry').addEventListener('click', async () => { $('#ho-retry').hidden = true; recStatus('⏳ إعادة المحاولة...'); try { await recTranscribe(); } catch (e) { recStatus('⚠️ ' + errMsg(e)); $('#ho-retry').hidden = false; } });
+function fitJpeg(img) {
+  let k = Math.min(1, 900 / Math.max(img.width, img.height));
+  for (let t = 0; t < 4; t++) {
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    for (const q of [.72, .6, .5, .4]) { const d = c.toDataURL('image/jpeg', q); if (d.length <= 480000 && d.startsWith('data:image/jpeg')) return d; }
+    k *= .75;
+  }
+  return null;
+}
+$('#ho-photo').addEventListener('click', () => $('#ho-file').click());
+$('#ho-file').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; const img = new Image(), url = URL.createObjectURL(f);
+  img.onerror = () => { URL.revokeObjectURL(url); toast('تعذّر قراءة الصورة'); };
+  img.onload = () => { URL.revokeObjectURL(url); const d = fitJpeg(img); if (!d) return toast('الصورة كبيرة، جرّب صورة تانية'); ho.img = d; $('#ho-prev').src = d; $('#ho-prev-wrap').hidden = false; };
+  img.src = url;
+});
+$('#ho-prev-del').addEventListener('click', () => { ho.img = null; $('#ho-prev-wrap').hidden = true; });
+$('#ho-send').addEventListener('click', async () => {
+  const text = $('#ho-text').value.trim(); if (!text) return toast('اكتب الرسالة أو سجّلها صوتياً'); if (!hoTo) return;
+  const b = $('#ho-send'); b.disabled = true;
+  try {
+    await api('/api/send', { kind: 'handover', to: hoTo, text, img: ho.img || undefined });
+    $('#ho-text').value = ''; ho.img = null; $('#ho-prev-wrap').hidden = true; vr.wav = null; $('#ho-retry').hidden = true; recStatus(''); toast(`تم الإرسال لوردية ${hoTo}`);
+  } catch (e) { toast(errMsg(e)); if (e.code === 'bad_target') pollNow(); } finally { b.disabled = false; }
+});
+
+// ===== الشات الجماعي =====
+$('#chat-send').addEventListener('click', chatSend); $('#chat-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) chatSend(); });
+async function chatSend() {
+  const t = $('#chat-text').value.trim(); if (!t || !srv.me) return; const admin = srv.me.role === 'admin', k = admin ? $('#chat-kind').value : 'chat';
+  try { await api('/api/send', { kind: k === 'urgent' ? 'announce' : k, urgent: k === 'urgent', text: t }); $('#chat-text').value = ''; await pollNow(); }
+  catch (e) { toast(errMsg(e)); if (e.code === 'locked') pollNow(); }
+}
+$('#chat-lock-btn').addEventListener('click', async () => { try { const d = await api('/api/admin/lock', { locked: !srv.locked }); srv.locked = d.locked; updateShiftUI(); toast(d.locked ? 'تم قفل الشات' : 'تم فتح الشات'); } catch (e) { toast(errMsg(e)); } });
+
+// ===== غرفة عمليات المدير =====
+const adm = { before: 0, items: [] };
+async function loadLog(reset) {
+  if (reset) { adm.before = 0; adm.items = []; $('#adm-log').replaceChildren(); }
+  try {
+    const k = $('#adm-kind').value, d = await api('/api/admin/log?before=' + (adm.before || '') + (k ? '&kind=' + k : ''));
+    d.items.forEach(m => { adm.items.push(m); $('#adm-log').appendChild(msgCard(m, { note: m.kind === 'handover' ? (m.acks ? `✅ استلم: ${m.ackers}` : '⏳ لم يُستلم بعد') : '' })); });
+    if (d.items.length) adm.before = d.items.at(-1).id; $('#adm-more').hidden = d.items.length < 50;
+    if (!adm.items.length) $('#adm-log').appendChild(mk('p', 'muted', 'لا توجد رسائل.'));
+  } catch (e) { toast(errMsg(e)); }
+}
+$('#adm-kind').addEventListener('change', () => loadLog(true)); $('#adm-more').addEventListener('click', () => loadLog(false));
+$('#adm-csv').addEventListener('click', () => {
+  const rows = [['الوقت', 'النوع', 'من', 'وردية المرسل', 'إلى وردية', 'عاجل', 'النص', 'استلمها'], ...adm.items.map(m => [new Date(m.ts).toISOString(), m.kind, m.from_name, m.from_shift, m.to_shift || '', m.urgent, m.text, m.ackers || ''])];
+  const csv = '\ufeff' + rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'hayat_shift_log.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+async function loadUsers() {
+  try {
+    const d = await api('/api/admin/users'), box = $('#usr-list'); box.replaceChildren();
+    d.users.forEach(u => {
+      const row = mk('div', 'qc-row'), acts = mk('span', 'usr-acts');
+      const t = mk('button', 'btn btn-secondary', u.active ? 'تعطيل' : 'تفعيل'); t.type = 'button'; t.onclick = () => usrAct({ action: u.active ? 'disable' : 'enable', id: u.id });
+      const p = mk('button', 'btn btn-secondary', '🔑'); p.type = 'button'; p.setAttribute('aria-label', 'كلمة مرور جديدة لـ ' + u.name); p.onclick = () => { const pin = prompt('كلمة المرور الجديدة لـ ' + u.name + ' (6 إلى 12 حرف أو رقم):'); if (pin) usrAct({ action: 'reset', id: u.id, pin }); };
+      acts.append(t, p); row.append(mk('span', '', u.name + (u.active ? '' : ' (معطّل)')), acts); box.appendChild(row);
+    });
+    if (!d.users.length) box.appendChild(mk('p', 'muted', 'لا يوجد فنيين. أضف أول حساب.'));
+  } catch (e) { toast(errMsg(e)); }
+}
+async function usrAct(b) { try { await api('/api/admin/users', b); toast('تم'); loadUsers(); } catch (e) { toast(errMsg(e)); } }
+$('#usr-add').addEventListener('click', async () => {
+  const name = $('#usr-name').value.trim(), pin = $('#usr-pin').value;
+  try { await api('/api/admin/users', { action: 'create', name, pin }); $('#usr-name').value = ''; $('#usr-pin').value = ''; toast('تم إنشاء الحساب'); loadUsers(); } catch (e) { toast(errMsg(e)); }
+});
+
 // ===== التشغيل =====
 async function init() {
   const hideSplash = () => { const sp = $('#splash'); if (sp) { sp.style.opacity = 0; setTimeout(() => sp.remove(), 500); } };
   try { loadColors(); buildSubstrates(); buildWhatIf(); checkAuth(); applyLang(); }
   catch (e) { console.error('init', e); toast('حدث خطأ في التحميل: ' + e.message); }
   hideSplash();
+  try { srvInit(); } catch (e) { console.error('srv', e); }
   try { db = await openDB(); loadPDFs(); } catch { console.warn('IndexedDB unavailable'); }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW', e));
 }
