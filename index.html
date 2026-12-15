@@ -2,6 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EqP9Phbk3XkJYkWURuMwsvYThkVGmiygTKsR6Y2QNoI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.workers.dev; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080E19">
 <meta name="color-scheme" content="dark light">
@@ -22,7 +24,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 <div id="splash" role="status" aria-label="Loading">
@@ -57,6 +59,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
   <div class="sidebar-head"><h2 data-i18n="menu">القائمة</h2><button type="button" class="close-btn" data-close="sidebar" aria-label="إغلاق">×</button></div>
   <ul class="nav-links">
     <li><button type="button" data-nav="home">🏠 <span data-i18n="nav_home">الرئيسية</span></button></li>
+    <li><button type="button" data-nav="shift">👥 <span>تسليم الورديات</span></button></li>
     <li><button type="button" data-nav="qc">✅ <span>فحص الجودة</span></button></li>
     <li class="admin-only"><button type="button" data-nav="pdf">📄 <span data-i18n="nav_pdf">ملفات PDF</span></button></li>
     <li><button type="button" data-nav="solvent">🧪 <span data-i18n="nav_solvent">معلومات السولفنت</span></button></li>
@@ -97,6 +100,45 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
       <button type="button" class="btn btn-primary" id="pick-pdf" data-i18n="browse">تصفح الملفات</button>
       <input type="file" id="pdf-input" accept="application/pdf" multiple hidden></div>
     <div id="pdf-list" class="pdf-list"></div>
+  </section>
+
+  <section id="page-shift" class="page">
+    <button type="button" class="back-btn" data-nav="home"><span class="arrow">→</span> <span data-i18n="back">رجوع</span></button>
+    <h2 class="page-title">👥 تسليم الورديات</h2>
+    <div id="sh-guest" class="info-card"><p>سجّل دخولك بحسابك لاستلام رسائل الورديات وإرسالها.</p><button type="button" class="btn btn-primary" id="sh-login-btn">🔐 تسجيل الدخول</button></div>
+    <div id="sh-app" hidden>
+      <div class="sh-head"><div><b id="sh-user"></b> <span id="sh-shift" class="badge"></span> <span id="sh-lock" class="badge" hidden>🔒 الشات مقفول</span></div><button type="button" class="btn btn-secondary" id="sh-logout">خروج</button></div>
+      <div class="sh-tabs" role="tablist" aria-label="أقسام الورديات">
+        <button type="button" class="sh-tab" role="tab" data-tab="handover" aria-selected="true">📨 تسليم</button>
+        <button type="button" class="sh-tab" role="tab" data-tab="chat" aria-selected="false">💬 الشات</button>
+        <button type="button" class="sh-tab sh-adm" role="tab" data-tab="admin" aria-selected="false" hidden>🛡️ العمليات</button>
+      </div>
+      <div id="tab-handover" class="sh-pane">
+        <div class="sh-tech"><p class="muted">أرسل لوردية:</p><div id="ho-targets" class="chips" role="group" aria-label="الوردية المستلمة"></div>
+          <label class="sr-only" for="ho-text">نص الرسالة</label><textarea id="ho-text" maxlength="2000" rows="5" placeholder="اكتب ملاحظاتك أو سجّلها صوتياً (مثلاً: ماكينة 2 فيها مشكلة، حبر معين خلص)"></textarea>
+          <div class="row"><button type="button" class="btn btn-secondary" id="ho-mic">🎤 تسجيل صوتي</button><button type="button" class="btn btn-secondary" id="ho-photo">📷 صورة</button></div>
+          <input type="file" id="ho-file" accept="image/*" capture="environment" hidden>
+          <p id="ho-rec-state" class="muted" aria-live="polite"></p><button type="button" class="btn btn-outline" id="ho-retry" hidden>🔁 أعد تحويل الصوت</button>
+          <div id="ho-prev-wrap" class="ho-prev" hidden><img id="ho-prev" alt="معاينة الصورة"><button type="button" class="btn btn-secondary" id="ho-prev-del">حذف الصورة</button></div>
+          <button type="button" class="btn btn-primary ho-send" id="ho-send">إرسال التسليم</button></div>
+        <h3 class="qc-h">رسائل وردية الحالية</h3><div id="ho-inbox"></div>
+      </div>
+      <div id="tab-chat" class="sh-pane" hidden>
+        <div id="chat-list" class="chat-list" aria-live="polite"></div>
+        <p id="chat-lock-note" class="warn" hidden>🔒 الشات مقفول من المدير (للقراءة فقط).</p>
+        <div class="chat-comp"><select id="chat-kind" class="sh-adm" aria-label="نوع الرسالة" hidden><option value="chat">رسالة</option><option value="announce">إعلان</option><option value="urgent">إعلان عاجل (يغطي شاشة الجميع)</option></select>
+          <input id="chat-text" type="text" maxlength="2000" placeholder="اكتب رسالة..." autocomplete="off" aria-label="رسالة"><button type="button" class="btn btn-primary" id="chat-send">إرسال</button></div>
+        <button type="button" class="btn btn-secondary sh-adm" id="chat-lock-btn" hidden>🔒 قفل الشات</button>
+      </div>
+      <div id="tab-admin" class="sh-pane sh-adm" hidden>
+        <h3 class="qc-h">سجل الورديات الشامل</h3>
+        <div class="row"><select id="adm-kind" aria-label="تصفية"><option value="handover">التسليمات</option><option value="">الكل</option><option value="chat">الشات</option><option value="announce">الإعلانات</option></select><button type="button" class="btn btn-secondary" id="adm-csv">⬇️ CSV</button></div>
+        <div id="adm-log"></div><button type="button" class="btn btn-outline" id="adm-more" hidden>تحميل المزيد</button>
+        <h3 class="qc-h">الفنيين</h3>
+        <div class="qc-form"><input id="usr-name" type="text" placeholder="اسم الفني" autocomplete="off" aria-label="اسم الفني"><input id="usr-pin" type="text" placeholder="كلمة مرور (6 إلى 12 حرف أو رقم)" autocomplete="off" aria-label="كلمة المرور"><button type="button" class="btn btn-primary" id="usr-add">➕ إنشاء حساب</button></div>
+        <div id="usr-list"></div>
+      </div>
+    </div>
   </section>
 
   <section id="page-qc" class="page">
@@ -190,10 +232,20 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
   </div>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="srv-login" class="modal srv-modal" role="dialog" aria-modal="true" aria-labelledby="srv-t" hidden>
+  <form class="modal-card" id="srv-form"><h3 id="srv-t">🔐 تسجيل دخول الورديات</h3><p id="srv-msg" class="muted" aria-live="polite"></p>
+    <label class="sr-only" for="srv-name">الاسم</label><input id="srv-name" type="text" placeholder="الاسم" autocomplete="username" maxlength="40">
+    <label class="sr-only" for="srv-pin">كلمة المرور</label><input id="srv-pin" type="password" placeholder="كلمة المرور" autocomplete="current-password" maxlength="64">
+    <div class="row"><button type="submit" class="btn btn-primary" id="srv-go">دخول</button><button type="button" class="btn btn-secondary" id="srv-skip">لاحقاً</button></div></form>
+</div>
+<div id="ho-modal" class="ho-modal" role="alertdialog" aria-modal="true" aria-labelledby="ho-m-title" hidden>
+  <div class="ho-card"><h2 id="ho-m-title"></h2><p id="ho-m-time" class="muted"></p><p id="ho-m-text" class="msg-t"></p><img id="ho-m-img" class="msg-img" alt="صورة مرفقة" hidden>
+    <div class="row"><button type="button" class="btn btn-secondary" id="ho-m-read">🔊 اقرأ</button><button type="button" class="btn btn-primary" id="ho-m-ack">✅ استلمت وفهمت</button></div></div>
+</div>
 <div id="hf-bar" class="hf-bar" hidden><span id="hf-state" aria-live="polite"></span><button type="button" id="hf-stop">إيقاف</button></div>
 
-<script src="data.js?v=25"></script>
-<script src="pantone-data.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="data.js?v=27"></script>
+<script src="pantone-data.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>
