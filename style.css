@@ -162,3 +162,13 @@ body.is-admin .ai-cfg.admin-only{display:inline-flex!important}
 .srv-modal{z-index:6000}.ho-modal{position:fixed;inset:0;z-index:7000;background:rgba(2,6,23,.94);display:grid;place-items:center;padding:16px;overflow-y:auto}
 .ho-card{width:100%;max-width:520px;background:var(--panel);border:3px solid #F59E0B;border-radius:20px;padding:20px;max-height:92dvh;overflow-y:auto}
 .ho-card h2{font-size:19px;margin-bottom:4px}.ho-card .msg-t{font-size:17px;margin:12px 0}.ho-card .row .btn{min-height:52px;font-size:15px}
+
+.ink-bar{padding:10px 12px;margin-bottom:12px;border-radius:12px;background:var(--soft);border:1px solid var(--accent);font-weight:800;font-size:14px}
+.ink-row{padding:14px;margin:10px 0;border:1px solid var(--border2);border-radius:16px;background:var(--panel)}.ink-row.done{border-color:var(--accent);background:var(--soft)}.ink-row h4{margin-bottom:8px}
+.fld{display:block;margin:8px 0}.fld>span{display:block;font-weight:700;font-size:13px;margin-bottom:4px}
+.ink-row input,.ink-row select,.ink-row textarea,#dis-q{width:100%;min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid var(--border2);background:var(--bg);font-size:16px}
+.notes-box{display:flex;gap:8px;align-items:flex-start}.notes-box textarea{flex:1}.notes-box .btn{min-width:48px;padding:0}.notes-box .btn.recording{background:var(--red);color:#fff}
+.ink-prev{display:block;max-width:100%;max-height:220px;border-radius:12px;margin:8px 0}.ink-row .btn{margin-top:6px}
+.lots{display:grid;gap:8px;margin:10px 0}.lot{display:flex;flex-direction:column;gap:2px;text-align:start;padding:12px;border:1px solid var(--border2);border-radius:14px;background:var(--panel);min-height:60px}.lot.sel{border-color:var(--accent);background:var(--soft)}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}.card{padding:12px;border:1px solid var(--border2);border-radius:14px;background:var(--panel);display:flex;flex-direction:column;gap:4px}.card b{font-size:17px}
+#page-ink .chip[aria-selected=true]{color:#fff;background:var(--accent-d);border-color:transparent}#page-ink .table-wrap{margin:8px 0}#page-ink .ftable td,#page-ink .ftable th{white-space:nowrap}
