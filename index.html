@@ -24,7 +24,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 <div id="splash" role="status" aria-label="Loading">
@@ -59,6 +59,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
   <div class="sidebar-head"><h2 data-i18n="menu">القائمة</h2><button type="button" class="close-btn" data-close="sidebar" aria-label="إغلاق">×</button></div>
   <ul class="nav-links">
     <li><button type="button" data-nav="home">🏠 <span data-i18n="nav_home">الرئيسية</span></button></li>
+    <li><button type="button" data-nav="ink">♻️ <span>المرتجعات والصرف</span></button></li>
     <li><button type="button" data-nav="shift">👥 <span>تسليم الورديات</span></button></li>
     <li><button type="button" data-nav="qc">✅ <span>فحص الجودة</span></button></li>
     <li class="admin-only"><button type="button" data-nav="pdf">📄 <span data-i18n="nav_pdf">ملفات PDF</span></button></li>
@@ -100,6 +101,50 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
       <button type="button" class="btn btn-primary" id="pick-pdf" data-i18n="browse">تصفح الملفات</button>
       <input type="file" id="pdf-input" accept="application/pdf" multiple hidden></div>
     <div id="pdf-list" class="pdf-list"></div>
+  </section>
+
+  <section id="page-ink" class="page">
+    <button type="button" class="back-btn" data-nav="home"><span class="arrow">→</span> <span data-i18n="back">رجوع</span></button>
+    <h2 class="page-title">♻️ المرتجعات والصرف</h2>
+    <div id="ink-guest" class="info-card"><p>سجّل دخولك بحسابك لتسجيل المرتجعات والصرف.</p><button type="button" class="btn btn-primary" id="ink-login-btn">🔐 تسجيل الدخول</button></div>
+    <div id="ink-app" hidden>
+      <div id="ink-bar" class="ink-bar" aria-live="polite"></div>
+      <div class="sh-tabs" role="tablist" aria-label="أقسام المرتجعات">
+        <button type="button" class="sh-tab ink-tab" role="tab" data-tab="ret" aria-selected="true">↩️ مرتجع</button>
+        <button type="button" class="sh-tab ink-tab" role="tab" data-tab="dis" aria-selected="false">📤 صرف</button>
+        <button type="button" class="sh-tab ink-tab" role="tab" data-tab="mine" aria-selected="false">📋 سجلاتي</button>
+        <button type="button" class="sh-tab ink-tab ink-adm" role="tab" data-tab="adm" aria-selected="false" hidden>🛡️ الإدارة</button>
+      </div>
+      <div id="ink-ret" class="ink-pane"><div id="ink-rows"></div><p id="ink-count" class="muted"></p>
+        <button type="button" class="btn btn-secondary ho-send" id="ink-add">+ إضافة مرتجع</button>
+        <button type="button" class="btn btn-primary ho-send" id="ink-send">🚀 إرسال كافة المرتجعات</button></div>
+      <div id="ink-dis" class="ink-pane" hidden>
+        <div class="row"><input id="dis-q" type="text" placeholder="ابحث: بانتون / تصميم / باتش" aria-label="بحث" autocomplete="off"><button type="button" class="btn btn-secondary" id="dis-search">🔍</button></div>
+        <div id="dis-lots" class="lots"></div>
+        <div id="dis-form" class="ink-row" hidden>
+          <h4>بيانات الصرف</h4><p id="dis-orig" class="muted"></p><p id="dis-avail"><b></b></p>
+          <label class="fld"><span>الكمية المصروفة (KG)</span><input id="dis-w" type="text" inputmode="decimal" placeholder="مثال 5" maxlength="10" autocomplete="off"></label>
+          <div class="row"><button type="button" class="btn btn-secondary" id="dis-all">كامل الكمية</button><button type="button" class="btn btn-secondary" id="dis-half">النصف</button></div>
+          <p id="dis-left" class="muted" aria-live="polite"></p>
+          <label class="fld"><span>التصميم الجديد (New Design)</span><input id="dis-nd" type="text" inputmode="numeric" maxlength="40" autocomplete="off"></label>
+          <label class="fld"><span>الباتش الجديد (New Batch)</span><input id="dis-nb" type="text" inputmode="numeric" maxlength="40" autocomplete="off"></label>
+          <label class="fld"><span>البانتون الجديد (New Pantone)</span><input id="dis-np" type="text" list="pan-list" maxlength="40" autocomplete="off"></label>
+          <label class="fld"><span>الماكينة</span><select id="dis-machine"><option value="">اختر الماكينة</option><option>N1</option><option>M1</option><option>M2</option><option>V1</option><option>V2</option><option>Strip</option></select></label>
+          <label class="fld"><span>ملاحظات التعديل</span><div class="notes-box"><textarea id="dis-notes" rows="2" maxlength="1000" placeholder="اكتب أو استخدم المايك"></textarea><button type="button" class="btn btn-secondary" id="dis-mic" aria-label="إملاء صوتي">🎤</button></div></label>
+          <button type="button" class="btn btn-primary ho-send" id="dis-go">📤 تسجيل الصرف</button>
+        </div>
+      </div>
+      <div id="ink-mine" class="ink-pane" hidden><div id="ink-mine-out"></div></div>
+      <div id="ink-adm" class="ink-pane" hidden>
+        <div class="chips" role="tablist" aria-label="أقسام الإدارة"><button type="button" class="chip ink-sub" data-sub="inv" aria-selected="true">المخزون</button><button type="button" class="chip ink-sub" data-sub="ret" aria-selected="false">المرتجعات</button><button type="button" class="chip ink-sub" data-sub="dis" aria-selected="false">الصرف</button><button type="button" class="chip ink-sub" data-sub="aud" aria-selected="false">سجل التعديلات</button></div>
+        <div id="af-group-wrap" class="row"><select id="af-group" aria-label="تجميع"><option value="pantone">حسب البانتون</option><option value="batch">حسب الباتش</option><option value="design">حسب التصميم</option></select></div>
+        <div id="adm-filters" class="qc-form" hidden><input id="af-q" type="text" placeholder="بحث: بانتون / باتش / تصميم" aria-label="بحث"><input id="af-user" type="text" placeholder="اسم الموظف" aria-label="الموظف">
+          <div class="row"><select id="af-shift" aria-label="الوردية"><option value="">كل الورديات</option><option>A</option><option>B</option><option>C</option></select><select id="af-machine" aria-label="الماكينة"><option value="">كل الماكينات</option><option>N1</option><option>M1</option><option>M2</option><option>V1</option><option>V2</option><option>Strip</option></select></div>
+          <div class="row"><input id="af-from" type="date" aria-label="من تاريخ"><input id="af-to" type="date" aria-label="إلى تاريخ"></div><button type="button" class="btn btn-primary" id="af-go">بحث</button></div>
+        <div id="ink-adm-out"></div>
+      </div>
+    </div>
+    <datalist id="pan-list"></datalist>
   </section>
 
   <section id="page-shift" class="page">
@@ -242,10 +287,12 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
   <div class="ho-card"><h2 id="ho-m-title"></h2><p id="ho-m-time" class="muted"></p><p id="ho-m-text" class="msg-t"></p><img id="ho-m-img" class="msg-img" alt="صورة مرفقة" hidden>
     <div class="row"><button type="button" class="btn btn-secondary" id="ho-m-read">🔊 اقرأ</button><button type="button" class="btn btn-primary" id="ho-m-ack">✅ استلمت وفهمت</button></div></div>
 </div>
+<div id="ink-photo" class="modal" role="dialog" aria-modal="true" aria-label="صورة عينة اللون" hidden><div class="modal-card"><img id="ink-photo-img" class="msg-img" alt="عينة اللون"><button type="button" class="btn btn-secondary" id="ink-photo-close">إغلاق</button></div></div>
 <div id="hf-bar" class="hf-bar" hidden><span id="hf-state" aria-live="polite"></span><button type="button" id="hf-stop">إيقاف</button></div>
 
-<script src="data.js?v=27"></script>
-<script src="pantone-data.js?v=27"></script>
-<script src="app.js?v=27"></script>
+<script src="data.js?v=28"></script>
+<script src="pantone-data.js?v=28"></script>
+<script src="app.js?v=28"></script>
+<script src="ink.js?v=28"></script>
 </body>
 </html>
