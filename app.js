@@ -104,6 +104,7 @@ function navigate(id) {
   $$('.page').forEach(p => p.classList.remove('active')); $(`#page-${id}`)?.classList.add('active');
   toggleSidebar(false); scrollTo(0, 0);
   if (id === 'shift') shiftEnter();
+  if (id === 'ink' && typeof inkEnter === 'function') inkEnter();
 }
 function closeSheet() { $('#sheet').classList.remove('open'); $('#overlay').classList.remove('active'); }
 function closeTarget(n) {
@@ -684,7 +685,7 @@ async function api(path, body, opts = {}) {
   if (!r) { const e = new Error('network'); e.code = 'network'; throw e; }
   const d = await r.json().catch(() => ({}));
   if (r.status === 401 && !opts.anon) srvLogout(true);
-  if (!r.ok) { const e = new Error(d.error || 'HTTP ' + r.status); e.status = r.status; e.code = d.error; throw e; }
+  if (!r.ok) { const e = new Error(d.error || 'HTTP ' + r.status); e.status = r.status; e.code = d.error; e.data = d; throw e; }
   return d;
 }
 function openSrvLogin(msg) { $('#srv-msg').textContent = msg || ''; $('#srv-login').hidden = false; setTimeout(() => $('#srv-name').focus(), 50); }
@@ -707,6 +708,7 @@ function srvLogout(expired) {
 function srvStart() {
   clearInterval(srv.timer); srv.since = 0; srv.shown.clear(); srv.queue = []; $('#chat-list').replaceChildren();
   updateShiftUI(); pollNow(); srv.timer = setInterval(pollNow, 15000);
+  if (typeof inkEnter === 'function' && $('#page-ink').classList.contains('active')) inkEnter();
 }
 let srvPrompted = false;
 function maybeSrvPrompt() {
