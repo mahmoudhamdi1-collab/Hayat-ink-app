@@ -148,22 +148,24 @@ function admQuery() {
   const p = new URLSearchParams(); [['q', '#af-q'], ['shift', '#af-shift'], ['machine', '#af-machine'], ['user', '#af-user'], ['from', '#af-from'], ['to', '#af-to']].forEach(([k, s]) => { const v = $(s).value.trim(); if (v) p.set(k, v); }); return p.toString();
 }
 async function loadAdm() {
-  const out = $('#ink-adm-out'); out.replaceChildren(); $('#adm-filters').hidden = !['ret', 'dis'].includes(ink.sub); $('#af-group-wrap').hidden = ink.sub !== 'inv';
+  const out = $('#ink-adm-out'); out.replaceChildren(); $('#adm-filters').hidden = !['ret', 'dis'].includes(ink.sub); $('#af-group-wrap').hidden = ink.sub !== 'inv'; $('#act-filters').hidden = ink.sub !== 'act';
   $$('.ink-sub').forEach(b => b.setAttribute('aria-selected', b.dataset.sub === ink.sub));
   try {
     if (ink.sub === 'inv') {
       const [s, v] = await Promise.all([api('/api/ink/admin/summary'), api('/api/ink/admin/inventory?group=' + $('#af-group').value)]);
       const cards = mk('div', 'cards'); [['إجمالي المرتجع', s.returned_g], ['إجمالي الصرف', s.dispensed_g], ['الرصيد الحالي', s.remaining_g], ['محوّل لألوان أخرى (إعادة استخدام)', s.converted_g]].forEach(([l, g]) => { const c = mk('div', 'card'); c.append(mk('span', 'muted', l), mk('b', '', kg(g))); cards.append(c); }); out.append(cards, mk('p', 'muted', `نسبة الاستفادة من المرتجعات: ${s.utilization_pct}%`));
-      out.append(mk('h3', 'qc-h', 'الرصيد'), tbl(['العنصر', 'مرتجع', 'مصروف', 'الرصيد'], v.items.map(x => [x.label, kg(x.returned_g), kg(x.dispensed_g), kg(x.remaining_g)])));
+      out.append(mk('h3', 'qc-h', 'الرصيد'), tbl(['العنصر', 'مرتجع', 'مصروف', 'تسويات', 'الرصيد'], v.items.map(x => [x.label, kg(x.returned_g), kg(x.dispensed_g), x.adjusted_g ? sgn(x.adjusted_g) : '-', kg(x.remaining_g)])));
       out.append(mk('h3', 'qc-h', 'التحويلات بين الألوان'), s.conversions.length ? tbl(['من', 'إلى', 'الكمية'], s.conversions.map(c => [c.from_p, c.to_p, kg(c.g)])) : mk('p', 'muted', 'لا توجد تحويلات.'));
     } else if (ink.sub === 'ret') {
       const d = await api('/api/ink/admin/returns?' + admQuery());
-      out.append(tbl(['الوقت', 'الموظف', 'وردية', 'تصميم', 'باتش', 'بانتون', 'ماكينة', 'وزن', 'متبقي', ''], d.items.map(r => [when(r.ts), r.user_name, r.shift, r.design, r.batch, r.pantone, r.machine, kg(r.weight_g), r.status === 'void' ? 'ملغي' : kg(r.remaining_g), (() => { const a = mk('span', 'usr-acts'); if (r.has_photo) a.append(btn('🖼️', () => showPhoto(r.id))); if (r.status === 'active') a.append(btn('إلغاء', () => voidRec('return', r.id))); return a; })()])));
+      out.append(tbl(['الوقت', 'الموظف', 'وردية', 'تصميم', 'باتش', 'بانتون', 'ماكينة', 'وزن', 'متبقي', ''], d.items.map(r => [when(r.ts), r.user_name, r.shift, r.design, r.batch, r.pantone, r.machine, kg(r.weight_g), r.status === 'void' ? 'ملغي' : kg(r.remaining_g), (() => { const a = mk('span', 'usr-acts'); if (r.has_photo) a.append(btn('🖼️', () => showPhoto(r.id))); if (r.status === 'active') { a.append(btn('✏️', () => openEdit(r))); a.append(btn('إلغاء', () => voidRec('return', r.id))); } return a; })()])));
       if (!d.items.length) out.append(mk('p', 'muted', 'لا توجد نتائج.'));
     } else if (ink.sub === 'dis') {
       const d = await api('/api/ink/admin/dispenses?' + admQuery());
       out.append(tbl(['الوقت', 'الموظف', 'وردية', 'من', 'إلى', 'تصميم جديد', 'باتش جديد', 'ماكينة', 'كمية', ''], d.items.map(x => [when(x.ts), x.user_name, x.shift, `${x.o_pantone} (${x.o_design}/${x.o_batch})`, x.status === 'void' ? 'ملغي' : x.new_pantone, x.new_design, x.new_batch, x.machine, kg(x.weight_g), x.status === 'active' ? btn('إلغاء', () => voidRec('dispense', x.id)) : ''])));
       if (!d.items.length) out.append(mk('p', 'muted', 'لا توجد نتائج.'));
+    } else if (ink.sub === 'cnt') { await renderCount(out);
+    } else if (ink.sub === 'act') { await renderActivity(out);
     } else {
       const d = await api('/api/ink/admin/audit'); out.append(tbl(['الوقت', 'المستخدم', 'العملية', 'السجل', 'السبب'], d.items.map(a => [when(a.ts), a.user_name, a.action, `${a.entity} #${a.entity_id}`, a.reason || ''])));
     }
@@ -171,6 +173,88 @@ async function loadAdm() {
 }
 $$('.ink-sub').forEach(b => b.addEventListener('click', () => { ink.sub = b.dataset.sub; loadAdm(); }));
 $('#af-go').addEventListener('click', loadAdm); $('#af-group').addEventListener('change', loadAdm);
+
+
+// ---------- المرحلة 2: الجرد الفعلي ----------
+Object.assign(ERR, { stale_count: 'الرصيد اتغيّر بعد الجرد، اعمل جرد جديد لهذا البند', already_adjusted: 'تمت التسوية من قبل', unlisted: 'عنصر غير مسجل: سجّله كمرتجع بدل التسوية', nothing_to_adjust: 'البند مطابق، لا يحتاج تسوية', below_zero: 'التسوية تجعل الرصيد سالباً' });
+const cnt = { vals: new Map(), extras: [], uuid: null };
+const toG0 = s => { const t = normDigits(String(s ?? '')).trim().replace(',', '.'); if (!/^\d{1,6}(\.\d{1,3})?$/.test(t)) return null; const g = Math.round(parseFloat(t) * 1000); return g <= 1000000 ? g : null; };
+const sgn = g => (g > 0 ? '+' : g < 0 ? '-' : '') + kg(Math.abs(g));
+const resTxt = (res, d) => res === 'matched' ? '✅ مطابق' : res === 'shortage' ? `⬇️ عجز ${kg(-d)}` : `⬆️ زيادة ${kg(d)}`;
+const resCls = res => res === 'matched' ? 'ok' : res === 'shortage' ? 'bad' : 'mid';
+async function renderCount(out) {
+  out.append(btn('➕ جرد جديد', startCount, 'btn btn-primary ho-send')); const panel = mk('div'); panel.id = 'cnt-panel'; out.append(panel, mk('h3', 'qc-h', 'سجل الجرد'));
+  const d = await api('/api/ink/admin/counts'); if (!d.items.length) out.append(mk('p', 'muted', 'لا يوجد جرد سابق.'));
+  d.items.forEach(c => { const card = mk('div', 'msg'); card.append(mk('b', '', `${c.count_date} · ${c.user_name}`), mk('p', 'muted', `${c.lines} بند · مطابق ${c.matched} · عجز ${kg(c.shortage_g)} · زيادة ${kg(c.surplus_g)}` + (c.note ? ' · ' + c.note : '')), btn('عرض التفاصيل', () => showCount(c.id))); out.append(card); });
+}
+async function startCount() {
+  const p = $('#cnt-panel'); p.replaceChildren(); cnt.vals = new Map(); cnt.extras = []; cnt.uuid = newId();
+  let sheet; try { sheet = (await api('/api/ink/admin/count-sheet')).items; } catch (e) { return toast(errMsg(e)); }
+  p.append(mk('h3', 'qc-h', 'جرد جديد'), mk('p', 'muted', 'اكتب الكمية الموجودة فعلاً بالكيلو. اترك الخانة فاضية للبنود اللي ما اتجردتش. رصيد النظام بيتثبّت لحظة اعتماد الجرد.'));
+  const q = inp('ابحث في البنود', '', () => {}); q.setAttribute('aria-label', 'بحث في البنود'); p.append(q);
+  const list = mk('div', 'lots'); p.append(list); if (!sheet.length) list.append(mk('p', 'muted', 'لا توجد بنود برصيد في النظام.'));
+  const rows = sheet.map(l => {
+    const r = mk('div', 'cnt-row'), diff = mk('span', 'muted');
+    const i = inp('الفعلي (كجم)', '', v => {
+      cnt.vals.set(l.id, v); const g = toG0(v);
+      if (v.trim() === '') { diff.textContent = ''; diff.className = 'muted'; } else if (g == null) { diff.textContent = '⚠️ رقم غير صالح'; diff.className = 'warn'; } else { const df = g - l.remaining_g, res = df === 0 ? 'matched' : df < 0 ? 'shortage' : 'surplus'; diff.textContent = resTxt(res, df); diff.className = resCls(res); }
+    }, { inputmode: 'decimal', maxlength: 10 }); i.setAttribute('aria-label', 'الكمية الفعلية ' + l.pantone);
+    r.append(mk('b', '', `${l.pantone} · النظام: ${kg(l.remaining_g)}`), mk('span', 'muted', `تصميم ${l.design} · باتش ${l.batch} · ${l.machine}`), i, diff); r.dataset.t = `${l.pantone} ${l.design} ${l.batch}`.toLowerCase(); list.append(r); return r;
+  });
+  q.addEventListener('input', () => rows.forEach(r => { r.hidden = !!q.value.trim() && !r.dataset.t.includes(q.value.trim().toLowerCase()); }));
+  const ex = mk('div'); p.append(mk('h4', '', 'عناصر موجودة وغير مسجلة'), ex);
+  p.append(btn('+ عنصر غير مسجل', () => {
+    const o = { pantone: '', design: '', batch: '', weight: '' }; cnt.extras.push(o); const r = mk('div', 'cnt-row');
+    r.append(inp('البانتون', '', v => { o.pantone = v; }, { maxlength: 40, list: 'pan-list' }), inp('التصميم', '', v => { o.design = v; }, { maxlength: 40 }), inp('الباتش', '', v => { o.batch = v; }, { maxlength: 40 }), inp('الوزن (كجم)', '', v => { o.weight = v; }, { inputmode: 'decimal', maxlength: 10 }), btn('حذف', () => { cnt.extras = cnt.extras.filter(x => x !== o); r.remove(); })); ex.append(r);
+  }));
+  const note = mk('textarea'); note.rows = 2; note.maxLength = 500; note.placeholder = 'ملاحظات الجرد'; note.setAttribute('aria-label', 'ملاحظات الجرد'); p.append(note, btn('✅ اعتماد الجرد', () => submitCount(note.value), 'btn btn-primary ho-send'));
+}
+async function submitCount(note) {
+  const lines = []; let bad = false;
+  cnt.vals.forEach((v, id) => { if (String(v).trim() === '') return; if (toG0(v) == null) bad = true; else lines.push({ return_id: id, weight: normDigits(v).trim().replace(',', '.') }); });
+  if (bad) return toast('في أرقام غير صالحة');
+  const extras = cnt.extras.filter(x => x.pantone || x.design || x.batch || x.weight).map(x => ({ pantone: x.pantone.trim(), design: x.design.trim(), batch: x.batch.trim(), weight: normDigits(x.weight).trim().replace(',', '.') }));
+  if (!lines.length && !extras.length) return toast('اكتب الكمية الفعلية لبند واحد على الأقل');
+  if (!confirm(`اعتماد الجرد: ${lines.length} بند + ${extras.length} غير مسجل؟\nمش هيتعدّل الرصيد إلا لما تضغط "تسوية" على كل بند.`)) return;
+  try { const d = await api('/api/ink/admin/counts', { uuid: cnt.uuid, note: note.trim(), lines, extras }); cnt.uuid = null; toast(d.duplicate ? 'الجرد مسجل من قبل' : 'تم اعتماد الجرد'); await loadAdm(); showCount(d.id); }
+  catch (e) { const i = e.data && e.data.index; toast(i != null ? `${inkErr(e)} (البند ${i + 1})` : inkErr(e)); }
+}
+async function showCount(id) {
+  let p = $('#cnt-panel'); if (!p) return; p.replaceChildren();
+  try {
+    const d = await api('/api/ink/admin/count?id=' + id), t = d.totals;
+    p.append(mk('h3', 'qc-h', `جرد ${d.count.count_date} · ${d.count.user_name}`)); if (d.count.note) p.append(mk('p', 'muted', d.count.note));
+    const cards = mk('div', 'cards'); [['رصيد النظام', kg(t.system_g)], ['الفعلي', kg(t.actual_g)], ['الفرق (فعلي − نظام)', sgn(t.diff_g)], ['مطابق / عجز / زيادة', `${t.matched} / ${t.shortage_n} / ${t.surplus_n}`]].forEach(([l, v]) => { const c = mk('div', 'card'); c.append(mk('span', 'muted', l), mk('b', '', v)); cards.append(c); }); p.append(cards);
+    p.append(tbl(['البند', 'تصميم / باتش', 'النظام', 'الفعلي', 'النتيجة', ''], d.lines.map(l => [l.pantone, `${l.design} / ${l.batch}`, kg(l.system_g), kg(l.actual_g), (() => { const s = mk('span', resCls(l.result), resTxt(l.result, l.diff_g)); return s; })(),
+      !l.return_id ? 'سجّله كمرتجع' : l.adjusted ? '✅ تمت التسوية' : l.diff_g ? btn('تسوية', () => adjustLine(l.id, id)) : ''])));
+    p.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } catch (e) { toast(errMsg(e)); }
+}
+async function adjustLine(lid, cid) {
+  const reason = prompt('سبب التسوية (إجباري). هتتعدّل الرصيد ليطابق الكمية الفعلية:'); if (!reason) return;
+  try { const d = await api('/api/ink/admin/adjust', { line_id: lid, reason }); toast(`تمت التسوية. الرصيد الآن ${kg(d.remaining_g)}`); showCount(cid); } catch (e) { toast(inkErr(e)); }
+}
+// ---------- المرحلة 2: نشاط الموظفين ----------
+async function renderActivity(out) {
+  const q = new URLSearchParams(); if ($('#act-from').value) q.set('from', $('#act-from').value); if ($('#act-to').value) q.set('to', $('#act-to').value);
+  const d = await api('/api/ink/admin/activity?' + q), t = d.totals;
+  out.append(mk('p', 'muted', `الفترة: ${d.from} إلى ${d.to}`));
+  const cards = mk('div', 'cards'); [['عمليات الإرجاع', `${t.return_ops} · ${kg(t.return_g)}`], ['عمليات الصرف', `${t.disp_ops} · ${kg(t.disp_g)}`], ['محوّل لألوان أخرى', kg(t.conv_g)], ['إجمالي العمليات', String(t.return_ops + t.disp_ops)]].forEach(([l, v]) => { const c = mk('div', 'card'); c.append(mk('span', 'muted', l), mk('b', '', v)); cards.append(c); }); out.append(cards);
+  const T = (title, rows) => [mk('h3', 'qc-h', title), rows.length ? tbl(['', 'عمليات إرجاع', 'كجم مرتجع', 'عمليات صرف', 'كجم مصروف', 'محوّل', 'الإجمالي'], rows.map(r => [r.k, r.return_ops, kg(r.return_g), r.disp_ops, kg(r.disp_g), kg(r.conv_g), r.ops])) : mk('p', 'muted', 'لا توجد حركات في الفترة.')];
+  out.append(...T('حسب الموظف', d.by_user), ...T('حسب الوردية', d.by_shift.map(r => ({ ...r, k: 'وردية ' + r.k }))), ...T('حسب الماكينة', d.by_machine));
+}
+// ---------- المرحلة 2: تعديل مرتجع (المدير، موثّق) ----------
+let editId = null;
+function openEdit(r) {
+  editId = r.id; $('#ed-design').value = r.design; $('#ed-batch').value = r.batch; $('#ed-pantone').value = r.pantone; $('#ed-weight').value = String(r.weight_g / 1000); $('#ed-machine').value = r.machine; $('#ed-notes').value = r.notes || ''; $('#ed-reason').value = ''; $('#ink-edit').hidden = false;
+}
+$('#ed-cancel').addEventListener('click', () => { $('#ink-edit').hidden = true; });
+$('#ed-save').addEventListener('click', async () => {
+  const reason = $('#ed-reason').value.trim(); if (reason.length < 3) return toast('اكتب سبب التعديل (إجباري)');
+  try { await api('/api/ink/admin/edit', { id: editId, reason, fields: { design: $('#ed-design').value, batch: $('#ed-batch').value, pantone: $('#ed-pantone').value, weight: normDigits($('#ed-weight').value).trim().replace(',', '.'), machine: $('#ed-machine').value, notes: $('#ed-notes').value } }); $('#ink-edit').hidden = true; toast('تم التعديل وتسجيله'); loadAdm(); }
+  catch (e) { toast(inkErr(e)); }
+});
+$('#act-go').addEventListener('click', loadAdm);
 
 // ---------- الصفحة ----------
 function inkBar() {
