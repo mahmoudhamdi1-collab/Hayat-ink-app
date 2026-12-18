@@ -53,7 +53,12 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_ir_key ON ink_returns(pkey, status)`,
   `CREATE TABLE IF NOT EXISTS ink_dispenses(id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT NOT NULL UNIQUE, ts INTEGER NOT NULL, user_id INTEGER NOT NULL, user_name TEXT NOT NULL, shift TEXT NOT NULL, shift_date TEXT NOT NULL, return_id INTEGER NOT NULL REFERENCES ink_returns(id), weight_g INTEGER NOT NULL CHECK(weight_g>0), new_design TEXT NOT NULL, new_batch TEXT NOT NULL, new_pantone TEXT NOT NULL, new_pkey TEXT NOT NULL, machine TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', converted INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', void_reason TEXT, void_by TEXT, void_ts INTEGER)`,
   `CREATE INDEX IF NOT EXISTS idx_id_ret ON ink_dispenses(return_id, status)`,
-  `CREATE TABLE IF NOT EXISTS ink_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, user_id INTEGER NOT NULL, user_name TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, action TEXT NOT NULL, reason TEXT, before TEXT, after TEXT)`
+  `CREATE TABLE IF NOT EXISTS ink_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, user_id INTEGER NOT NULL, user_name TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, action TEXT NOT NULL, reason TEXT, before TEXT, after TEXT)`,
+  `CREATE TABLE IF NOT EXISTS ink_counts(id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT NOT NULL UNIQUE, ts INTEGER NOT NULL, count_date TEXT NOT NULL, user_id INTEGER NOT NULL, user_name TEXT NOT NULL, note TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS ink_count_lines(id INTEGER PRIMARY KEY AUTOINCREMENT, count_id INTEGER NOT NULL REFERENCES ink_counts(id), return_id INTEGER REFERENCES ink_returns(id), pantone TEXT NOT NULL, design TEXT NOT NULL DEFAULT '', batch TEXT NOT NULL DEFAULT '', system_g INTEGER NOT NULL, actual_g INTEGER NOT NULL CHECK(actual_g>=0), diff_g INTEGER NOT NULL, result TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_cl_count ON ink_count_lines(count_id)`,
+  `CREATE TABLE IF NOT EXISTS ink_adjustments(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, return_id INTEGER NOT NULL REFERENCES ink_returns(id), count_line_id INTEGER NOT NULL UNIQUE REFERENCES ink_count_lines(id), delta_g INTEGER NOT NULL, reason TEXT NOT NULL, admin_id INTEGER NOT NULL, admin_name TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_adj_ret ON ink_adjustments(return_id)`
 ];
 let ready = null;
 const init = env => ready ||= env.DB.batch(SCHEMA.map(s => env.DB.prepare(s))).catch(e => { ready = null; throw e; });
@@ -198,7 +203,7 @@ function gramsOf(v) {
   const s = String(v ?? '').trim().replace(',', '.'); if (!/^\d{1,6}(\.\d{1,3})?$/.test(s)) return null;
   const g = Math.round(parseFloat(s) * 1000); return g > 0 && g <= 1000000 ? g : null;
 }
-const REM = `r.weight_g - COALESCE((SELECT SUM(d.weight_g) FROM ink_dispenses d WHERE d.return_id=r.id AND d.status='active'),0)`;
+const REM = `r.weight_g - COALESCE((SELECT SUM(d.weight_g) FROM ink_dispenses d WHERE d.return_id=r.id AND d.status='active'),0) + COALESCE((SELECT SUM(a.delta_g) FROM ink_adjustments a WHERE a.return_id=r.id),0)`;
 const RCOLS = `r.id,r.ts,r.shift,r.shift_date,r.user_name,r.design,r.batch,r.pantone,r.machine,r.weight_g,r.notes,r.has_photo,r.status,r.void_reason`;
 const DCOLS = `d.id,d.ts,d.shift,d.shift_date,d.user_name,d.return_id,d.weight_g,d.new_design,d.new_batch,d.new_pantone,d.machine,d.notes,d.converted,d.status,d.void_reason,r.design AS o_design,r.batch AS o_batch,r.pantone AS o_pantone`;
 const okUuid = u => /^[A-Za-z0-9-]{8,64}$/.test(u);
@@ -216,7 +221,7 @@ async function inkRoute(me, p, req, url, b, env, now) {
   const post = req.method === 'POST';
   if (p === '/api/ink/returns' && post) return inkReturns(me, b, env, now);
   if (p === '/api/ink/dispenses' && post) return inkDispense(me, b, env, now);
-  if (p === '/api/ink/lots' && !post) return inkLots(url, env);
+  if (p === '/api/ink/lots' && !post) return inkLots(url, env, false);
   if (p === '/api/ink/mine' && !post) return inkMine(me, env, now);
   if (p === '/api/ink/photo' && !post) { const r = await env.DB.prepare('SELECT photo FROM ink_returns WHERE id=? AND has_photo=1').bind(parseInt(url.searchParams.get('id')) || 0).first(); return r ? json({ img: r.photo }) : fail(404, 'not_found'); }
   if (p.startsWith('/api/ink/admin/')) {
@@ -225,6 +230,13 @@ async function inkRoute(me, p, req, url, b, env, now) {
     if (p === '/api/ink/admin/dispenses' && !post) return adminDispenses(url, env);
     if (p === '/api/ink/admin/inventory' && !post) return adminInventory(url, env);
     if (p === '/api/ink/admin/summary' && !post) return adminSummary(env);
+    if (p === '/api/ink/admin/lots' && !post) return inkLots(url, env, url.searchParams.get('all') === '1');
+    if (p === '/api/ink/admin/count-sheet' && !post) return adminCountSheet(env);
+    if (p === '/api/ink/admin/counts' && post) return adminCount(me, b, env, now);
+    if (p === '/api/ink/admin/counts' && !post) return adminCounts(url, env);
+    if (p === '/api/ink/admin/count' && !post) return adminCountDetail(parseInt(url.searchParams.get('id')) || 0, env);
+    if (p === '/api/ink/admin/adjust' && post) return adminAdjust(me, b, env, now);
+    if (p === '/api/ink/admin/activity' && !post) return adminActivity(url, env, now);
     if (p === '/api/ink/admin/audit' && !post) return json({ items: (await env.DB.prepare('SELECT * FROM ink_audit WHERE id<? ORDER BY id DESC LIMIT 50').bind(parseInt(url.searchParams.get('before')) || 9e15).all()).results });
     if (p === '/api/ink/admin/void' && post) return adminVoid(me, b, env, now);
     if (p === '/api/ink/admin/edit' && post) return adminEdit(me, b, env, now);
@@ -237,14 +249,16 @@ async function inkReturns(me, b, env, now) {
   const rows = [], seen = new Set();
   for (let i = 0; i < items.length; i++) { const v = validReturn(items[i]); if (v.error || seen.has(v.uuid)) return json({ error: v.error || 'bad_uuid', index: i }, 400); seen.add(v.uuid); rows.push(v); }
   const shift = shiftOf(now), date = cairoDate(now), warn = {};
-  for (const v of rows) if (await env.DB.prepare('SELECT 1 AS x FROM ink_returns WHERE user_id=? AND pkey=? AND batch=? AND weight_g=? AND ts>? AND uuid<>? LIMIT 1').bind(me.u, v.pkey, v.batch, v.weight_g, now - 10 * 60e3, v.uuid).first()) warn[v.uuid] = ['possible_duplicate'];
+  const recent = (await env.DB.prepare('SELECT uuid,pkey,batch,weight_g FROM ink_returns WHERE user_id=? AND ts>?').bind(me.u, now - 10 * 60e3).all()).results;
+  for (const v of rows) if (recent.some(r => r.uuid !== v.uuid && r.pkey === v.pkey && r.batch === v.batch && r.weight_g === v.weight_g)) warn[v.uuid] = ['possible_duplicate'];
   const st = [];
   for (const v of rows) {
     st.push(env.DB.prepare('INSERT OR IGNORE INTO ink_returns(uuid,ts,user_id,user_name,shift,shift_date,design,batch,pantone,pkey,machine,weight_g,notes,has_photo,photo) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(v.uuid, now, me.u, me.n, shift, date, v.design, v.batch, v.pantone, v.pkey, v.machine, v.weight_g, v.notes, v.photo ? 1 : 0, v.photo));
     st.push(env.DB.prepare(`INSERT INTO ink_audit(ts,user_id,user_name,entity,entity_id,action,after) SELECT ?,?,?,'return',id,'create',? FROM ink_returns r WHERE uuid=? AND NOT EXISTS (SELECT 1 FROM ink_audit a WHERE a.entity='return' AND a.entity_id=r.id AND a.action='create')`).bind(now, me.u, me.n, JSON.stringify({ design: v.design, batch: v.batch, pantone: v.pantone, machine: v.machine, weight_g: v.weight_g, notes: v.notes }), v.uuid));
   }
   const res = await env.DB.batch(st), out = [];
-  for (let i = 0; i < rows.length; i++) { const r = await env.DB.prepare('SELECT id,user_id FROM ink_returns WHERE uuid=?').bind(rows[i].uuid).first(); out.push({ uuid: rows[i].uuid, id: r.user_id === me.u ? r.id : null, duplicate: res[i * 2].meta.changes !== 1, warnings: warn[rows[i].uuid] || [] }); }
+  const got = new Map((await env.DB.prepare(`SELECT id,uuid,user_id FROM ink_returns WHERE uuid IN (${rows.map(() => '?').join(',')})`).bind(...rows.map(r => r.uuid)).all()).results.map(r => [r.uuid, r]));
+  for (let i = 0; i < rows.length; i++) { const r = got.get(rows[i].uuid); out.push({ uuid: rows[i].uuid, id: r.user_id === me.u ? r.id : null, duplicate: res[i * 2].meta.changes !== 1, warnings: warn[rows[i].uuid] || [] }); }
   return json({ results: out, shift, date });
 }
 async function inkDispense(me, b, env, now) {
@@ -279,9 +293,9 @@ function commonFilters(url, t, params, c) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(to || '')) { c.push(`${t}.shift_date<=?`); params.push(to); }
   const before = parseInt(url.searchParams.get('before')); if (before) { c.push(`${t}.id<?`); params.push(before); }
 }
-async function inkLots(url, env) {
+async function inkLots(url, env, all) {
   const c = [`r.status='active'`], p = []; searchCond(url, ['r.design', 'r.batch', 'r.pantone'], p, c);
-  return json({ items: (await env.DB.prepare(`SELECT * FROM (SELECT r.id,r.ts,r.shift,r.shift_date,r.user_name,r.design,r.batch,r.pantone,r.machine,r.weight_g,r.has_photo,${REM} AS remaining_g FROM ink_returns r WHERE ${c.join(' AND ')}) WHERE remaining_g>0 ORDER BY id DESC LIMIT 100`).bind(...p).all()).results });
+  return json({ items: (await env.DB.prepare(`SELECT * FROM (SELECT r.id,r.ts,r.shift,r.shift_date,r.user_name,r.design,r.batch,r.pantone,r.machine,r.weight_g,r.has_photo,${REM} AS remaining_g FROM ink_returns r WHERE ${c.join(' AND ')}) ${all ? '' : 'WHERE remaining_g>0'} ORDER BY id DESC LIMIT 100`).bind(...p).all()).results });
 }
 async function inkMine(me, env, now) {
   const since = now - 14 * DAY;
@@ -299,17 +313,18 @@ async function adminDispenses(url, env) {
 }
 async function adminInventory(url, env) {
   const col = { pantone: 'r.pkey', batch: 'r.batch', design: 'r.design' }[url.searchParams.get('group')] || 'r.pkey', lab = col === 'r.pkey' ? 'MIN(r.pantone)' : col;
-  return json({ items: (await env.DB.prepare(`SELECT ${col} AS k, ${lab} AS label, COUNT(*) AS lots, SUM(r.weight_g) AS returned_g, COALESCE(SUM(x.dg),0) AS dispensed_g, SUM(r.weight_g)-COALESCE(SUM(x.dg),0) AS remaining_g FROM ink_returns r LEFT JOIN (SELECT return_id, SUM(weight_g) AS dg FROM ink_dispenses WHERE status='active' GROUP BY return_id) x ON x.return_id=r.id WHERE r.status='active' GROUP BY ${col} ORDER BY remaining_g DESC, label LIMIT 200`).all()).results });
+  return json({ items: (await env.DB.prepare(`SELECT ${col} AS k, ${lab} AS label, COUNT(*) AS lots, SUM(r.weight_g) AS returned_g, COALESCE(SUM(x.dg),0) AS dispensed_g, COALESCE(SUM(y.ag),0) AS adjusted_g, SUM(r.weight_g)-COALESCE(SUM(x.dg),0)+COALESCE(SUM(y.ag),0) AS remaining_g FROM ink_returns r LEFT JOIN (SELECT return_id, SUM(weight_g) AS dg FROM ink_dispenses WHERE status='active' GROUP BY return_id) x ON x.return_id=r.id LEFT JOIN (SELECT return_id, SUM(delta_g) AS ag FROM ink_adjustments GROUP BY return_id) y ON y.return_id=r.id WHERE r.status='active' GROUP BY ${col} ORDER BY remaining_g DESC, label LIMIT 200`).all()).results });
 }
 async function adminSummary(env) {
   const t = await env.DB.prepare(`SELECT (SELECT COALESCE(SUM(weight_g),0) FROM ink_returns WHERE status='active') AS returned_g,
     (SELECT COALESCE(SUM(d.weight_g),0) FROM ink_dispenses d JOIN ink_returns r ON r.id=d.return_id WHERE d.status='active' AND r.status='active') AS dispensed_g,
     (SELECT COALESCE(SUM(weight_g),0) FROM ink_dispenses WHERE status='active' AND converted=1) AS converted_g,
-    (SELECT COALESCE(SUM(weight_g),0) FROM ink_dispenses WHERE status='active' AND converted=0) AS same_color_g`).first();
+    (SELECT COALESCE(SUM(weight_g),0) FROM ink_dispenses WHERE status='active' AND converted=0) AS same_color_g,
+    (SELECT COALESCE(SUM(a.delta_g),0) FROM ink_adjustments a JOIN ink_returns r ON r.id=a.return_id WHERE r.status='active') AS adjustments_g`).first();
   const conv = await env.DB.prepare(`SELECT MIN(r.pantone) AS from_p, MIN(d.new_pantone) AS to_p, SUM(d.weight_g) AS g FROM ink_dispenses d JOIN ink_returns r ON r.id=d.return_id WHERE d.status='active' AND d.converted=1 GROUP BY r.pkey, d.new_pkey ORDER BY g DESC LIMIT 50`).all();
   const topRet = await env.DB.prepare(`SELECT MIN(pantone) AS label, SUM(weight_g) AS g FROM ink_returns WHERE status='active' GROUP BY pkey ORDER BY g DESC LIMIT 5`).all();
   const topUse = await env.DB.prepare(`SELECT MIN(new_pantone) AS label, SUM(weight_g) AS g FROM ink_dispenses WHERE status='active' GROUP BY new_pkey ORDER BY g DESC LIMIT 5`).all();
-  return json({ ...t, remaining_g: t.returned_g - t.dispensed_g, utilization_pct: t.returned_g ? Math.round(t.dispensed_g / t.returned_g * 1000) / 10 : 0, conversions: conv.results, top_returned: topRet.results, top_reused: topUse.results });
+  return json({ ...t, remaining_g: t.returned_g - t.dispensed_g + t.adjustments_g, utilization_pct: t.returned_g ? Math.round(t.dispensed_g / t.returned_g * 1000) / 10 : 0, conversions: conv.results, top_returned: topRet.results, top_reused: topUse.results });
 }
 async function adminVoid(me, b, env, now) {
   const kind = b.kind, id = Number(b.id), reason = clean(b.reason, 300); if (!['return', 'dispense'].includes(kind) || !Number.isInteger(id) || id <= 0) return fail(400, 'bad_field'); if (reason.length < 3) return fail(400, 'bad_reason');
@@ -327,11 +342,86 @@ async function adminEdit(me, b, env, now) {
   for (const k of ['design', 'batch', 'pantone']) if (f[k] != null) { n[k] = clean(f[k], 40); if (!n[k]) return fail(400, 'bad_field'); }
   if (f.notes != null) n.notes = clean(f.notes, 1000);
   if (f.machine != null) { if (!MACHINES.includes(f.machine)) return fail(400, 'bad_machine'); n.machine = f.machine; }
-  if (f.weight != null) { const g = gramsOf(f.weight); if (!g) return fail(400, 'bad_weight'); const dg = (await env.DB.prepare(`SELECT COALESCE(SUM(weight_g),0) AS s FROM ink_dispenses WHERE return_id=? AND status='active'`).bind(id).first()).s; if (g < dg) return fail(409, 'below_dispensed'); n.weight_g = g; }
+  if (f.weight != null) { const g = gramsOf(f.weight); if (!g) return fail(400, 'bad_weight'); const dg = (await env.DB.prepare(`SELECT COALESCE(SUM(weight_g),0) AS s FROM ink_dispenses WHERE return_id=? AND status='active'`).bind(id).first()).s; const adj = (await env.DB.prepare('SELECT COALESCE(SUM(delta_g),0) AS s FROM ink_adjustments WHERE return_id=?').bind(id).first()).s; if (g - dg + adj < 0) return fail(409, 'below_dispensed'); n.weight_g = g; }
   const before = { design: row.design, batch: row.batch, pantone: row.pantone, machine: row.machine, notes: row.notes, weight_g: row.weight_g };
   await env.DB.batch([env.DB.prepare('UPDATE ink_returns SET design=?,batch=?,pantone=?,pkey=?,machine=?,notes=?,weight_g=? WHERE id=?').bind(n.design, n.batch, n.pantone, pKey(n.pantone), n.machine, n.notes, n.weight_g, id),
     env.DB.prepare(`INSERT INTO ink_audit(ts,user_id,user_name,entity,entity_id,action,reason,before,after) VALUES(?,?,?,'return',?,'edit',?,?,?)`).bind(now, me.u, me.n, id, reason, JSON.stringify(before), JSON.stringify(n))]);
   return json({ ok: true });
+}
+
+const gramsOrZero = v => { const s = String(v ?? '').trim().replace(',', '.'); if (!/^\d{1,6}(\.\d{1,3})?$/.test(s)) return null; const g = Math.round(parseFloat(s) * 1000); return g >= 0 && g <= 1000000 ? g : null; };
+async function adminCountSheet(env) {
+  return json({ items: (await env.DB.prepare(`SELECT * FROM (SELECT r.id,r.ts,r.design,r.batch,r.pantone,r.machine,${REM} AS remaining_g FROM ink_returns r WHERE r.status='active') WHERE remaining_g>0 ORDER BY pantone, id LIMIT 500`).all()).results });
+}
+async function adminCount(me, b, env, now) {
+  const uuid = clean(b.uuid, 64); if (!okUuid(uuid)) return fail(400, 'bad_uuid');
+  const lines = Array.isArray(b.lines) ? b.lines : [], extras = Array.isArray(b.extras) ? b.extras : [];
+  if ((!lines.length && !extras.length) || lines.length > 300 || extras.length > 50) return fail(400, 'bad_items');
+  const ex = await env.DB.prepare('SELECT id FROM ink_counts WHERE uuid=?').bind(uuid).first(); if (ex) return json({ id: ex.id, duplicate: true });
+  const L = [], seen = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const rid = Number(lines[i]?.return_id), g = gramsOrZero(lines[i]?.weight);
+    if (!Number.isInteger(rid) || rid <= 0 || seen.has(rid)) return json({ error: 'bad_field', index: i }, 400);
+    if (g === null) return json({ error: 'bad_weight', index: i }, 400);
+    seen.add(rid); L.push([rid, g]);
+  }
+  const ids = L.map(x => x[0]), found = new Set();
+  for (let i = 0; i < ids.length; i += 50) { const ch = ids.slice(i, i + 50); (await env.DB.prepare(`SELECT id FROM ink_returns WHERE status='active' AND id IN (${ch.map(() => '?').join(',')})`).bind(...ch).all()).results.forEach(r => found.add(r.id)); }
+  const miss = ids.findIndex(id => !found.has(id)); if (miss >= 0) return json({ error: 'no_lot', index: miss }, 400);
+  const E = [];
+  for (let i = 0; i < extras.length; i++) {
+    const x = extras[i] || {}, p = clean(x.pantone, 40), d = clean(x.design, 40), ba = clean(x.batch, 40), g = gramsOf(x.weight);
+    if (!p || !d || !ba || !g) return json({ error: 'bad_field', index: lines.length + i }, 400); E.push([p, d, ba, g]);
+  }
+  const note = clean(b.note, 500), st = [env.DB.prepare('INSERT INTO ink_counts(uuid,ts,count_date,user_id,user_name,note) VALUES(?,?,?,?,?,?)').bind(uuid, now, cairoDate(now), me.u, me.n, note)];
+  for (const [rid, g] of L) st.push(env.DB.prepare(`INSERT INTO ink_count_lines(count_id,return_id,pantone,design,batch,system_g,actual_g,diff_g,result) SELECT c.id,r.id,r.pantone,r.design,r.batch,(${REM}),?,?-(${REM}),CASE WHEN ?-(${REM})=0 THEN 'matched' WHEN ?-(${REM})<0 THEN 'shortage' ELSE 'surplus' END FROM ink_counts c, ink_returns r WHERE c.uuid=? AND r.id=? AND r.status='active'`).bind(g, g, g, g, uuid, rid));
+  for (const [p, d, ba, g] of E) st.push(env.DB.prepare(`INSERT INTO ink_count_lines(count_id,return_id,pantone,design,batch,system_g,actual_g,diff_g,result) SELECT c.id,NULL,?,?,?,0,?,?,'surplus' FROM ink_counts c WHERE c.uuid=?`).bind(p, d, ba, g, g, uuid));
+  st.push(env.DB.prepare(`INSERT INTO ink_audit(ts,user_id,user_name,entity,entity_id,action,after) SELECT ?,?,?,'count',id,'count',? FROM ink_counts WHERE uuid=?`).bind(now, me.u, me.n, JSON.stringify({ lines: L.length, extras: E.length, note }), uuid));
+  try { await env.DB.batch(st); } catch (e) { if (/UNIQUE/i.test(String(e))) { const d = await env.DB.prepare('SELECT id FROM ink_counts WHERE uuid=?').bind(uuid).first(); return json({ id: d?.id, duplicate: true }); } throw e; }
+  return json({ id: (await env.DB.prepare('SELECT id FROM ink_counts WHERE uuid=?').bind(uuid).first()).id, duplicate: false });
+}
+async function adminCountDetail(id, env) {
+  const c = await env.DB.prepare('SELECT id,ts,count_date,user_name,note FROM ink_counts WHERE id=?').bind(id).first(); if (!c) return fail(404, 'not_found');
+  const lines = (await env.DB.prepare(`SELECT l.id,l.return_id,l.pantone,l.design,l.batch,l.system_g,l.actual_g,l.diff_g,l.result, EXISTS(SELECT 1 FROM ink_adjustments a WHERE a.count_line_id=l.id) AS adjusted FROM ink_count_lines l WHERE l.count_id=? ORDER BY l.pantone, l.id`).bind(id).all()).results;
+  const t = { system_g: 0, actual_g: 0, diff_g: 0, shortage_g: 0, surplus_g: 0, matched: 0, shortage_n: 0, surplus_n: 0 };
+  for (const l of lines) { t.system_g += l.system_g; t.actual_g += l.actual_g; t.diff_g += l.diff_g; if (l.result === 'matched') t.matched++; else if (l.result === 'shortage') { t.shortage_n++; t.shortage_g -= l.diff_g; } else { t.surplus_n++; t.surplus_g += l.diff_g; } }
+  return json({ count: c, lines, totals: t });
+}
+async function adminCounts(url, env) {
+  const id = parseInt(url.searchParams.get('id')); if (id) return adminCountDetail(id, env);
+  return json({ items: (await env.DB.prepare(`SELECT c.id,c.ts,c.count_date,c.user_name,c.note,
+    (SELECT COUNT(*) FROM ink_count_lines l WHERE l.count_id=c.id) AS lines,
+    (SELECT COUNT(*) FROM ink_count_lines l WHERE l.count_id=c.id AND l.result='matched') AS matched,
+    (SELECT COALESCE(SUM(-l.diff_g),0) FROM ink_count_lines l WHERE l.count_id=c.id AND l.result='shortage') AS shortage_g,
+    (SELECT COALESCE(SUM(l.diff_g),0) FROM ink_count_lines l WHERE l.count_id=c.id AND l.result='surplus') AS surplus_g
+    FROM ink_counts c WHERE c.id<? ORDER BY c.id DESC LIMIT 30`).bind(parseInt(url.searchParams.get('before')) || 9e15).all()).results });
+}
+// تسوية سطر جرد: تعدّل الرصيد ليطابق الفعلي، فقط لو الرصيد لسه زي ما كان وقت الجرد
+async function adminAdjust(me, b, env, now) {
+  const lid = Number(b.line_id), reason = clean(b.reason, 300); if (!Number.isInteger(lid) || lid <= 0) return fail(400, 'bad_field'); if (reason.length < 3) return fail(400, 'bad_reason');
+  let res; try {
+    res = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO ink_adjustments(ts,return_id,count_line_id,delta_g,reason,admin_id,admin_name) SELECT ?,l.return_id,l.id,l.diff_g,?,?,? FROM ink_count_lines l JOIN ink_returns r ON r.id=l.return_id WHERE l.id=? AND r.status='active' AND l.diff_g<>0 AND (${REM})=l.system_g`).bind(now, reason, me.u, me.n, lid),
+      env.DB.prepare(`INSERT INTO ink_audit(ts,user_id,user_name,entity,entity_id,action,reason,after) SELECT ?,?,?,'return',a.return_id,'adjust',?,json_object('count_line_id',a.count_line_id,'delta_g',a.delta_g) FROM ink_adjustments a WHERE a.count_line_id=?`).bind(now, me.u, me.n, reason, lid)]);
+  } catch (e) { if (/UNIQUE/i.test(String(e))) return fail(409, 'already_adjusted'); throw e; }
+  if (res[0].meta.changes !== 1) {
+    const l = await env.DB.prepare('SELECT return_id, diff_g FROM ink_count_lines WHERE id=?').bind(lid).first();
+    if (!l) return fail(404, 'not_found'); if (!l.return_id) return fail(400, 'unlisted'); if (!l.diff_g) return fail(400, 'nothing_to_adjust');
+    if (await env.DB.prepare('SELECT 1 AS x FROM ink_adjustments WHERE count_line_id=?').bind(lid).first()) return fail(409, 'already_adjusted'); return fail(409, 'stale_count');
+  }
+  const a = await env.DB.prepare(`SELECT a.delta_g, (SELECT ${REM} FROM ink_returns r WHERE r.id=a.return_id) AS remaining_g FROM ink_adjustments a WHERE a.count_line_id=?`).bind(lid).first();
+  return json({ ok: true, delta_g: a.delta_g, remaining_g: a.remaining_g });
+}
+async function adminActivity(url, env, now) {
+  const re = /^\d{4}-\d{2}-\d{2}$/, to = re.test(url.searchParams.get('to') || '') ? url.searchParams.get('to') : cairoDate(now), from = re.test(url.searchParams.get('from') || '') ? url.searchParams.get('from') : cairoDate(now - 30 * DAY);
+  const w = `status='active' AND shift_date>=? AND shift_date<=?`;
+  const q = col => env.DB.prepare(`SELECT k, SUM(ro) AS return_ops, SUM(rg) AS return_g, SUM(dn) AS disp_ops, SUM(dg) AS disp_g, SUM(cg) AS conv_g FROM (
+    SELECT ${col} AS k, COUNT(*) AS ro, SUM(weight_g) AS rg, 0 AS dn, 0 AS dg, 0 AS cg FROM ink_returns WHERE ${w} GROUP BY ${col}
+    UNION ALL SELECT ${col}, 0, 0, COUNT(*), SUM(weight_g), SUM(CASE WHEN converted=1 THEN weight_g ELSE 0 END) FROM ink_dispenses WHERE ${w} GROUP BY ${col})
+    GROUP BY k ORDER BY (SUM(rg)+SUM(dg)) DESC, k`).bind(from, to, from, to).all();
+  const [u, s, m] = await Promise.all([q('user_name'), q('shift'), q('machine')]), add = rows => rows.map(r => ({ ...r, ops: r.return_ops + r.disp_ops }));
+  const totals = u.results.reduce((t, e) => ({ return_ops: t.return_ops + e.return_ops, return_g: t.return_g + e.return_g, disp_ops: t.disp_ops + e.disp_ops, disp_g: t.disp_g + e.disp_g, conv_g: t.conv_g + e.conv_g }), { return_ops: 0, return_g: 0, disp_ops: 0, disp_g: 0, conv_g: 0 });
+  return json({ from, to, by_user: add(u.results), by_shift: add(s.results), by_machine: add(m.results), totals });
 }
 
 // ---------- الذكاء الاصطناعي (بعد تسجيل الدخول فقط) ----------
