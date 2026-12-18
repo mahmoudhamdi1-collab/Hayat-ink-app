@@ -172,3 +172,8 @@ body.is-admin .ai-cfg.admin-only{display:inline-flex!important}
 .lots{display:grid;gap:8px;margin:10px 0}.lot{display:flex;flex-direction:column;gap:2px;text-align:start;padding:12px;border:1px solid var(--border2);border-radius:14px;background:var(--panel);min-height:60px}.lot.sel{border-color:var(--accent);background:var(--soft)}
 .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}.card{padding:12px;border:1px solid var(--border2);border-radius:14px;background:var(--panel);display:flex;flex-direction:column;gap:4px}.card b{font-size:17px}
 #page-ink .chip[aria-selected=true]{color:#fff;background:var(--accent-d);border-color:transparent}#page-ink .table-wrap{margin:8px 0}#page-ink .ftable td,#page-ink .ftable th{white-space:nowrap}
+
+.cnt-row{display:grid;gap:6px;padding:12px;margin:8px 0;border:1px solid var(--border2);border-radius:14px;background:var(--panel)}.cnt-row input{width:100%;min-height:46px;padding:8px 12px;border-radius:12px;border:1px solid var(--border2);background:var(--bg);font-size:16px}
+.cnt-row .ok,#ink-adm-out .ok{color:#16A34A;font-weight:800}.cnt-row .mid,#ink-adm-out .mid{color:#D97706;font-weight:800}.cnt-row .bad,#ink-adm-out .bad{color:#DC2626;font-weight:800}
+#cnt-panel{margin:10px 0}#cnt-panel textarea{width:100%;margin:8px 0;padding:10px;border-radius:12px;border:1px solid var(--border2);background:var(--panel)}
+.modal-card{max-height:92dvh;overflow-y:auto}#ink-edit .btn{margin-top:4px}
