@@ -164,6 +164,8 @@ async function loadAdm() {
       const d = await api('/api/ink/admin/dispenses?' + admQuery());
       out.append(tbl(['الوقت', 'الموظف', 'وردية', 'من', 'إلى', 'تصميم جديد', 'باتش جديد', 'ماكينة', 'كمية', ''], d.items.map(x => [when(x.ts), x.user_name, x.shift, `${x.o_pantone} (${x.o_design}/${x.o_batch})`, x.status === 'void' ? 'ملغي' : x.new_pantone, x.new_design, x.new_batch, x.machine, kg(x.weight_g), x.status === 'active' ? btn('إلغاء', () => voidRec('dispense', x.id)) : ''])));
       if (!d.items.length) out.append(mk('p', 'muted', 'لا توجد نتائج.'));
+    } else if (ink.sub === 'rep') { await renderReports(out);
+    } else if (ink.sub === 'ana') { await renderAnalytics(out);
     } else if (ink.sub === 'cnt') { await renderCount(out);
     } else if (ink.sub === 'act') { await renderActivity(out);
     } else {
