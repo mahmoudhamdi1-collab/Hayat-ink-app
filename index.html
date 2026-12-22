@@ -24,7 +24,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
 <div id="splash" role="status" aria-label="Loading">
@@ -112,6 +112,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
       <div class="sh-tabs" role="tablist" aria-label="أقسام المرتجعات">
         <button type="button" class="sh-tab ink-tab" role="tab" data-tab="ret" aria-selected="true">↩️ مرتجع</button>
         <button type="button" class="sh-tab ink-tab" role="tab" data-tab="dis" aria-selected="false">📤 صرف</button>
+        <button type="button" class="sh-tab ink-tab" role="tab" data-tab="sug" aria-selected="false">🔎 اقتراح</button>
         <button type="button" class="sh-tab ink-tab" role="tab" data-tab="mine" aria-selected="false">📋 سجلاتي</button>
         <button type="button" class="sh-tab ink-tab ink-adm" role="tab" data-tab="adm" aria-selected="false" hidden>🛡️ الإدارة</button>
       </div>
@@ -134,9 +135,13 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
           <button type="button" class="btn btn-primary ho-send" id="dis-go">📤 تسجيل الصرف</button>
         </div>
       </div>
+      <div id="ink-sug" class="ink-pane" hidden>
+        <p class="muted">محتاج حبر بلون معين؟ دوّر على مرتجع موجود قبل ما تطلب حبر جديد.</p>
+        <div class="qc-form"><input id="sug-p" type="text" list="pan-list" placeholder="البانتون المطلوب (مثال P.280)" aria-label="البانتون المطلوب" autocomplete="off"><input id="sug-kg" type="text" inputmode="decimal" placeholder="الكمية المطلوبة بالكيلو (اختياري)" aria-label="الكمية المطلوبة" autocomplete="off"><button type="button" class="btn btn-primary" id="sug-go">🔎 دوّر</button></div>
+        <div id="sug-out"></div></div>
       <div id="ink-mine" class="ink-pane" hidden><div id="ink-mine-out"></div></div>
       <div id="ink-adm" class="ink-pane" hidden>
-        <div class="chips" role="tablist" aria-label="أقسام الإدارة"><button type="button" class="chip ink-sub" data-sub="inv" aria-selected="true">المخزون</button><button type="button" class="chip ink-sub" data-sub="ret" aria-selected="false">المرتجعات</button><button type="button" class="chip ink-sub" data-sub="dis" aria-selected="false">الصرف</button><button type="button" class="chip ink-sub" data-sub="cnt" aria-selected="false">الجرد</button><button type="button" class="chip ink-sub" data-sub="act" aria-selected="false">نشاط الموظفين</button><button type="button" class="chip ink-sub" data-sub="aud" aria-selected="false">سجل التعديلات</button></div>
+        <div class="chips" role="tablist" aria-label="أقسام الإدارة"><button type="button" class="chip ink-sub" data-sub="inv" aria-selected="true">المخزون</button><button type="button" class="chip ink-sub" data-sub="ret" aria-selected="false">المرتجعات</button><button type="button" class="chip ink-sub" data-sub="dis" aria-selected="false">الصرف</button><button type="button" class="chip ink-sub" data-sub="cnt" aria-selected="false">الجرد</button><button type="button" class="chip ink-sub" data-sub="act" aria-selected="false">نشاط الموظفين</button><button type="button" class="chip ink-sub" data-sub="rep" aria-selected="false">التقارير</button><button type="button" class="chip ink-sub" data-sub="ana" aria-selected="false">التحليلات</button><button type="button" class="chip ink-sub" data-sub="aud" aria-selected="false">سجل التعديلات</button></div>
         <div id="af-group-wrap" class="row"><select id="af-group" aria-label="تجميع"><option value="pantone">حسب البانتون</option><option value="batch">حسب الباتش</option><option value="design">حسب التصميم</option></select></div>
         <div id="adm-filters" class="qc-form" hidden><input id="af-q" type="text" placeholder="بحث: بانتون / باتش / تصميم" aria-label="بحث"><input id="af-user" type="text" placeholder="اسم الموظف" aria-label="الموظف">
           <div class="row"><select id="af-shift" aria-label="الوردية"><option value="">كل الورديات</option><option>A</option><option>B</option><option>C</option></select><select id="af-machine" aria-label="الماكينة"><option value="">كل الماكينات</option><option>N1</option><option>M1</option><option>M2</option><option>V1</option><option>V2</option><option>Strip</option></select></div>
@@ -294,11 +299,13 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
   <label class="fld"><span>ملاحظات</span><textarea id="ed-notes" rows="2" maxlength="1000"></textarea></label><label class="fld"><span>سبب التعديل (إجباري)</span><input id="ed-reason" type="text" maxlength="300"></label>
   <div class="row"><button type="button" class="btn btn-primary" id="ed-save">حفظ</button><button type="button" class="btn btn-secondary" id="ed-cancel">إلغاء</button></div></div></div>
 <div id="ink-photo" class="modal" role="dialog" aria-modal="true" aria-label="صورة عينة اللون" hidden><div class="modal-card"><img id="ink-photo-img" class="msg-img" alt="عينة اللون"><button type="button" class="btn btn-secondary" id="ink-photo-close">إغلاق</button></div></div>
+<div id="print-area" aria-hidden="true"></div>
 <div id="hf-bar" class="hf-bar" hidden><span id="hf-state" aria-live="polite"></span><button type="button" id="hf-stop">إيقاف</button></div>
 
-<script src="data.js?v=29"></script>
-<script src="pantone-data.js?v=29"></script>
-<script src="app.js?v=29"></script>
-<script src="ink.js?v=29"></script>
+<script src="data.js?v=30"></script>
+<script src="pantone-data.js?v=30"></script>
+<script src="app.js?v=30"></script>
+<script src="ink.js?v=30"></script>
+<script src="report.js?v=30"></script>
 </body>
 </html>
