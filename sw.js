@@ -1,6 +1,6 @@
 'use strict';
-const CACHE = 'hayat-ink-pro-v29';
-const ASSETS = ['./', './index.html', './style.css?v=29', './app.js?v=29', './ink.js?v=29', './data.js?v=29', './pantone-data.js?v=29', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
+const CACHE = 'hayat-ink-pro-v30';
+const ASSETS = ['./', './index.html', './style.css?v=30', './app.js?v=30', './ink.js?v=30', './report.js?v=30', './data.js?v=30', './pantone-data.js?v=30', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)
