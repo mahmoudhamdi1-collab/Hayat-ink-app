@@ -223,6 +223,7 @@ async function inkRoute(me, p, req, url, b, env, now) {
   if (p === '/api/ink/dispenses' && post) return inkDispense(me, b, env, now);
   if (p === '/api/ink/lots' && !post) return inkLots(url, env, false);
   if (p === '/api/ink/mine' && !post) return inkMine(me, env, now);
+  if (p === '/api/ink/reuse' && !post) return inkReuse(url, env);
   if (p === '/api/ink/photo' && !post) { const r = await env.DB.prepare('SELECT photo FROM ink_returns WHERE id=? AND has_photo=1').bind(parseInt(url.searchParams.get('id')) || 0).first(); return r ? json({ img: r.photo }) : fail(404, 'not_found'); }
   if (p.startsWith('/api/ink/admin/')) {
     if (me.r !== 'admin') return fail(403, 'forbidden');
@@ -237,6 +238,9 @@ async function inkRoute(me, p, req, url, b, env, now) {
     if (p === '/api/ink/admin/count' && !post) return adminCountDetail(parseInt(url.searchParams.get('id')) || 0, env);
     if (p === '/api/ink/admin/adjust' && post) return adminAdjust(me, b, env, now);
     if (p === '/api/ink/admin/activity' && !post) return adminActivity(url, env, now);
+    if (p === '/api/ink/admin/report' && !post) return adminReport(url, env, now);
+    if (p === '/api/ink/admin/analytics' && !post) return adminAnalytics(url, env, now);
+    if (p === '/api/ink/admin/ai-report' && post) return adminAiReport(me, b, env, now);
     if (p === '/api/ink/admin/audit' && !post) return json({ items: (await env.DB.prepare('SELECT * FROM ink_audit WHERE id<? ORDER BY id DESC LIMIT 50').bind(parseInt(url.searchParams.get('before')) || 9e15).all()).results });
     if (p === '/api/ink/admin/void' && post) return adminVoid(me, b, env, now);
     if (p === '/api/ink/admin/edit' && post) return adminEdit(me, b, env, now);
@@ -276,7 +280,11 @@ async function inkDispense(me, b, env, now) {
       env.DB.prepare(`INSERT INTO ink_dispenses(uuid,ts,user_id,user_name,shift,shift_date,return_id,weight_g,new_design,new_batch,new_pantone,new_pkey,machine,notes,converted) SELECT ?,?,?,?,?,?,r.id,?,?,?,?,?,?,?,? FROM ink_returns r WHERE r.id=? AND r.status='active' AND (${REM}) >= ?`).bind(uuid, now, me.u, me.n, shiftOf(now), cairoDate(now), g, nd, nb, np, npk, b.machine, notes, conv, rid, g),
       env.DB.prepare(`INSERT INTO ink_audit(ts,user_id,user_name,entity,entity_id,action,after) SELECT ?,?,?,'dispense',id,'create',? FROM ink_dispenses WHERE uuid=?`).bind(now, me.u, me.n, JSON.stringify({ return_id: rid, weight_g: g, new_design: nd, new_batch: nb, new_pantone: np, machine: b.machine, converted: conv }), uuid)]);
   } catch (e) { if (/UNIQUE/i.test(String(e))) return json({ duplicate: true, remaining_g: await remaining() }); throw e; }
-  if (res[0].meta.changes !== 1) return json({ error: 'insufficient', available_g: await remaining() }, 409);
+  if (res[0].meta.changes !== 1) {
+    const avail = await remaining();
+    await env.DB.prepare(`INSERT INTO ink_audit(ts,user_id,user_name,entity,entity_id,action,after) VALUES(?,?,?,'dispense',?,'rejected_overdispense',?)`).bind(now, me.u, me.n, rid, JSON.stringify({ requested_g: g, available_g: avail })).run();
+    return json({ error: 'insufficient', available_g: avail }, 409);
+  }
   const id = (await env.DB.prepare('SELECT id FROM ink_dispenses WHERE uuid=?').bind(uuid).first()).id;
   return json({ id, duplicate: false, converted: !!conv, remaining_g: await remaining() });
 }
@@ -295,7 +303,7 @@ function commonFilters(url, t, params, c) {
 }
 async function inkLots(url, env, all) {
   const c = [`r.status='active'`], p = []; searchCond(url, ['r.design', 'r.batch', 'r.pantone'], p, c);
-  return json({ items: (await env.DB.prepare(`SELECT * FROM (SELECT r.id,r.ts,r.shift,r.shift_date,r.user_name,r.design,r.batch,r.pantone,r.machine,r.weight_g,r.has_photo,${REM} AS remaining_g FROM ink_returns r WHERE ${c.join(' AND ')}) ${all ? '' : 'WHERE remaining_g>0'} ORDER BY id DESC LIMIT 100`).bind(...p).all()).results });
+  return json({ items: (await env.DB.prepare(`SELECT * FROM (SELECT r.id,r.ts,r.shift,r.shift_date,r.user_name,r.design,r.batch,r.pantone,r.machine,r.weight_g,r.has_photo,${REM} AS remaining_g FROM ink_returns r WHERE ${c.join(' AND ')}) ${all ? '' : 'WHERE remaining_g>0'} ORDER BY id DESC LIMIT ${Math.min(500, parseInt(url.searchParams.get('limit')) || 100)}`).bind(...p).all()).results });
 }
 async function inkMine(me, env, now) {
   const since = now - 14 * DAY;
@@ -422,6 +430,120 @@ async function adminActivity(url, env, now) {
   const [u, s, m] = await Promise.all([q('user_name'), q('shift'), q('machine')]), add = rows => rows.map(r => ({ ...r, ops: r.return_ops + r.disp_ops }));
   const totals = u.results.reduce((t, e) => ({ return_ops: t.return_ops + e.return_ops, return_g: t.return_g + e.return_g, disp_ops: t.disp_ops + e.disp_ops, disp_g: t.disp_g + e.disp_g, conv_g: t.conv_g + e.conv_g }), { return_ops: 0, return_g: 0, disp_ops: 0, disp_g: 0, conv_g: 0 });
   return json({ from, to, by_user: add(u.results), by_shift: add(s.results), by_machine: add(m.results), totals });
+}
+
+// ================= المرحلة 3: التقارير والتحليلات وتقرير الذكاء الاصطناعي =================
+const okDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+function periodOf(src, now) {
+  const to = okDate(src.to) ? src.to : cairoDate(now), from = okDate(src.from) ? src.from : cairoDate(now - 30 * DAY);
+  const days = (Date.parse(to) - Date.parse(from)) / DAY; return days >= 0 && days <= 366 ? { from, to } : null;
+}
+const DIMS = { shift: ['r.shift', 'd.shift'], user: ['r.user_name', 'd.user_name'], machine: ['r.machine', 'd.machine'], pantone: ['r.pkey', 'r.pkey'], batch: ['r.batch', 'r.batch'] };
+async function groupBy(env, dim, from, to) {
+  const [rc, dc] = DIMS[dim], rl = dim === 'pantone' ? 'r.pantone' : rc, dl = dim === 'pantone' ? 'r.pantone' : dc;
+  return (await env.DB.prepare(`SELECT k, MIN(lbl) AS label, SUM(ro) AS return_ops, SUM(rg) AS return_g, SUM(dn) AS disp_ops, SUM(dg) AS disp_g, SUM(cg) AS conv_g FROM (
+    SELECT ${rc} AS k, ${rl} AS lbl, COUNT(*) AS ro, SUM(r.weight_g) AS rg, 0 AS dn, 0 AS dg, 0 AS cg FROM ink_returns r WHERE r.status='active' AND r.shift_date>=? AND r.shift_date<=? GROUP BY ${rc}
+    UNION ALL SELECT ${dc}, ${dl}, 0, 0, COUNT(*), SUM(d.weight_g), SUM(CASE WHEN d.converted=1 THEN d.weight_g ELSE 0 END) FROM ink_dispenses d JOIN ink_returns r ON r.id=d.return_id WHERE d.status='active' AND d.shift_date>=? AND d.shift_date<=? GROUP BY ${dc})
+    GROUP BY k ORDER BY (SUM(rg)+SUM(dg)) DESC, k LIMIT 300`).bind(from, to, from, to).all()).results.map(r => ({ ...r, ops: r.return_ops + r.disp_ops }));
+}
+const lotsSql = where => `SELECT * FROM (SELECT r.id,r.ts,r.design,r.batch,r.pantone,r.machine,${REM} AS remaining_g FROM ink_returns r WHERE r.status='active' ${where}) WHERE remaining_g>0`;
+async function adminReport(url, env, now) {
+  const p = periodOf({ from: url.searchParams.get('from'), to: url.searchParams.get('to') }, now); if (!p) return fail(400, 'bad_range');
+  const [bs, bu, bm, bp, bb] = await Promise.all(['shift', 'user', 'machine', 'pantone', 'batch'].map(d => groupBy(env, d, p.from, p.to)));
+  const sum = k => bs.reduce((s, r) => s + (r[k] || 0), 0);
+  const rem = (await env.DB.prepare(`SELECT COALESCE(SUM(${REM}),0) AS g FROM ink_returns r WHERE r.status='active'`).first()).g;
+  const vr = (await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM ink_returns WHERE status='void' AND shift_date>=? AND shift_date<=?) AS r, (SELECT COUNT(*) FROM ink_dispenses WHERE status='void' AND shift_date>=? AND shift_date<=?) AS d`).bind(p.from, p.to, p.from, p.to).first());
+  const rl = (await env.DB.prepare(`SELECT ${RCOLS},${REM} AS remaining_g FROM ink_returns r WHERE r.status='active' AND r.shift_date>=? AND r.shift_date<=? ORDER BY r.id DESC LIMIT 3001`).bind(p.from, p.to).all()).results;
+  const dl = (await env.DB.prepare(`SELECT ${DCOLS} FROM ink_dispenses d JOIN ink_returns r ON r.id=d.return_id WHERE d.status='active' AND d.shift_date>=? AND d.shift_date<=? ORDER BY d.id DESC LIMIT 3001`).bind(p.from, p.to).all()).results;
+  return json({ ...p, generated_at: now, truncated: rl.length > 3000 || dl.length > 3000,
+    totals: { return_ops: sum('return_ops'), return_g: sum('return_g'), disp_ops: sum('disp_ops'), disp_g: sum('disp_g'), conv_g: sum('conv_g'), same_g: sum('disp_g') - sum('conv_g'), remaining_now_g: rem, voided_returns: vr.r, voided_dispenses: vr.d },
+    by_shift: bs, by_user: bu, by_machine: bm, by_pantone: bp, by_batch: bb, returns: rl.slice(0, 3000), dispenses: dl.slice(0, 3000) });
+}
+const kgOf = g => Math.round(g) / 1000;
+async function buildFacts(env, from, to, now) {
+  const [bs, bp] = await Promise.all([groupBy(env, 'shift', from, to), groupBy(env, 'pantone', from, to)]), sum = (rows, k) => rows.reduce((s, r) => s + (r[k] || 0), 0);
+  const retG = sum(bs, 'return_g'), dispG = sum(bs, 'disp_g'), convG = sum(bs, 'conv_g');
+  const all = (await env.DB.prepare(`SELECT COALESCE(SUM(r.weight_g),0) AS rg, COALESCE(SUM(${REM}),0) AS rem FROM ink_returns r WHERE r.status='active'`).first());
+  const util = all.rg ? Math.round((all.rg - all.rem + (await env.DB.prepare(`SELECT COALESCE(SUM(a.delta_g),0) AS s FROM ink_adjustments a JOIN ink_returns r ON r.id=a.return_id WHERE r.status='active'`).first()).s * 0) / all.rg * 1000) / 10 : null;
+  const dispAll = (await env.DB.prepare(`SELECT COALESCE(SUM(d.weight_g),0) AS g FROM ink_dispenses d JOIN ink_returns r ON r.id=d.return_id WHERE d.status='active' AND r.status='active'`).first()).g;
+  const conv = (await env.DB.prepare(`SELECT MIN(r.pantone) AS f, MIN(d.new_pantone) AS t, SUM(d.weight_g) AS g, COUNT(*) AS n FROM ink_dispenses d JOIN ink_returns r ON r.id=d.return_id WHERE d.status='active' AND d.converted=1 AND d.shift_date>=? AND d.shift_date<=? GROUP BY r.pkey, d.new_pkey ORDER BY g DESC LIMIT 10`).bind(from, to).all()).results;
+  const dest = (await env.DB.prepare(`SELECT MIN(new_pantone) AS p, SUM(weight_g) AS g FROM ink_dispenses WHERE status='active' AND converted=1 AND shift_date>=? AND shift_date<=? GROUP BY new_pkey ORDER BY g DESC LIMIT 5`).bind(from, to).all()).results;
+  const stock = (await env.DB.prepare(lotsSql('') + ' ORDER BY ts ASC LIMIT 500').all()).results.map(l => ({ ...l, age_days: Math.floor((now - l.ts) / DAY) }));
+  const bal = (await env.DB.prepare(`SELECT MIN(r.pantone) AS p, SUM(${REM}) AS g FROM ink_returns r WHERE r.status='active' GROUP BY r.pkey HAVING g>0 ORDER BY g DESC LIMIT 5`).all()).results;
+  const aged = stock.filter(l => l.age_days > 30);
+  const rows = (await env.DB.prepare(`SELECT id,ts,user_name,pantone,pkey,batch,weight_g,has_photo FROM ink_returns WHERE status='active' AND shift_date>=? AND shift_date<=? ORDER BY ts LIMIT 3000`).bind(from, to).all()).results;
+  const anomalies = [];
+  const rej = (await env.DB.prepare(`SELECT ts,user_name,entity_id,after FROM ink_audit WHERE action='rejected_overdispense' AND ts>=? AND ts<? ORDER BY id DESC LIMIT 200`).bind(Date.parse(from) - 3 * 3600e3, Date.parse(to) + DAY + 3 * 3600e3).all()).results.filter(a => { const d = cairoDate(a.ts); return d >= from && d <= to; });
+  if (rej.length) anomalies.push({ type: 'rejected_overdispense', severity: 'high', count: rej.length, items: rej.slice(0, 5).map(a => { const x = JSON.parse(a.after); return { user: a.user_name, requested_kg: kgOf(x.requested_g), available_kg: kgOf(x.available_g) }; }) });
+  const dup = []; for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length && rows[j].ts - rows[i].ts <= 10 * 60e3; j++) if (rows[i].user_name === rows[j].user_name && rows[i].pkey === rows[j].pkey && rows[i].batch === rows[j].batch && rows[i].weight_g === rows[j].weight_g) dup.push({ user: rows[i].user_name, pantone: rows[i].pantone, batch: rows[i].batch, kg: kgOf(rows[i].weight_g), minutes_apart: Math.round((rows[j].ts - rows[i].ts) / 6e3) / 10 });
+  if (dup.length) anomalies.push({ type: 'possible_duplicate', severity: 'medium', count: dup.length, items: dup.slice(0, 5) });
+  if (rows.length >= 8) {
+    const w = rows.map(r => r.weight_g).sort((a, b) => a - b), q = f => w[Math.min(w.length - 1, Math.floor(f * (w.length - 1)))], q1 = q(.25), q3 = q(.75), thr = q3 + 3 * Math.max(q3 - q1, 1000), out = rows.filter(r => r.weight_g > thr);
+    if (out.length) anomalies.push({ type: 'outlier_weight', severity: 'medium', count: out.length, threshold_kg: kgOf(thr), items: out.slice(0, 5).map(r => ({ user: r.user_name, pantone: r.pantone, kg: kgOf(r.weight_g) })) });
+  }
+  const rb = {}; rows.forEach(r => { (rb[r.batch] ||= { batch: r.batch, pantone: r.pantone, ops: 0, g: 0 }); rb[r.batch].ops++; rb[r.batch].g += r.weight_g; });
+  const rep = Object.values(rb).filter(x => x.ops >= 2).sort((a, b) => b.ops - a.ops).slice(0, 5); if (rep.length) anomalies.push({ type: 'repeat_batch', severity: 'low', count: rep.length, items: rep.map(x => ({ batch: x.batch, pantone: x.pantone, ops: x.ops, kg: kgOf(x.g) })) });
+  const np = {}; rows.forEach(r => { (np[r.user_name] ||= { user: r.user_name, ops: 0, missing: 0 }); np[r.user_name].ops++; if (!r.has_photo) np[r.user_name].missing++; });
+  const nop = Object.values(np).filter(x => x.ops >= 5 && x.missing / x.ops >= .5); if (nop.length) anomalies.push({ type: 'no_photo', severity: 'low', count: nop.length, items: nop });
+  if (aged.length) anomalies.push({ type: 'old_stock', severity: 'medium', count: aged.length, kg: kgOf(aged.reduce((s, l) => s + l.remaining_g, 0)) });
+  const cs = (await env.DB.prepare(`SELECT c.id,c.count_date,c.user_name,(SELECT COALESCE(SUM(-l.diff_g),0) FROM ink_count_lines l WHERE l.count_id=c.id AND l.result='shortage') AS sg FROM ink_counts c WHERE c.count_date>=? AND c.count_date<=? ORDER BY c.id DESC LIMIT 20`).bind(from, to).all()).results.filter(c => c.sg > 0);
+  if (cs.length) anomalies.push({ type: 'count_shortage', severity: 'high', count: cs.length, items: cs.slice(0, 5).map(c => ({ date: c.count_date, user: c.user_name, shortage_kg: kgOf(c.sg) })) });
+  const vo = (await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM ink_returns WHERE status='void' AND shift_date>=? AND shift_date<=?)+(SELECT COUNT(*) FROM ink_dispenses WHERE status='void' AND shift_date>=? AND shift_date<=?) AS n`).bind(from, to, from, to).first()).n;
+  if (vo >= 3) anomalies.push({ type: 'voids', severity: 'low', count: vo });
+  const top = (rows2, key) => rows2.filter(r => r[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, 5);
+  return {
+    period: { from, to },
+    totals: { returned_kg: kgOf(retG), dispensed_kg: kgOf(dispG), converted_kg: kgOf(convG), same_color_kg: kgOf(dispG - convG), remaining_now_kg: kgOf(all.rem), return_ops: sum(bs, 'return_ops'), dispense_ops: sum(bs, 'disp_ops'), utilization_alltime_pct: all.rg ? Math.round(dispAll / all.rg * 1000) / 10 : null },
+    top_returned: top(bp, 'return_g').map(r => ({ pantone: r.label, kg: kgOf(r.return_g), ops: r.return_ops })),
+    frequent_returns: bp.filter(r => r.return_ops >= 3).sort((a, b) => b.return_ops - a.return_ops).slice(0, 5).map(r => ({ pantone: r.label, ops: r.return_ops, kg: kgOf(r.return_g) })),
+    top_reused_source: top(bp, 'disp_g').map(r => ({ pantone: r.label, kg: kgOf(r.disp_g) })),
+    top_reused_destination: dest.map(r => ({ pantone: r.p, kg: kgOf(r.g) })),
+    conversions: conv.map(c => ({ from: c.f, to: c.t, kg: kgOf(c.g), ops: c.n })),
+    reuse_opportunities: stock.filter(l => l.remaining_g >= 1000).sort((a, b) => b.remaining_g - a.remaining_g).slice(0, 10).map(l => ({ lot_id: l.id, pantone: l.pantone, design: l.design, batch: l.batch, machine: l.machine, remaining_kg: kgOf(l.remaining_g), age_days: l.age_days })),
+    stock_alerts: { aged_threshold_days: 30, aged_lots_n: aged.length, aged_kg: kgOf(aged.reduce((s, l) => s + l.remaining_g, 0)), top_balances: bal.map(b => ({ pantone: b.p, kg: kgOf(b.g) })) },
+    anomalies
+  };
+}
+async function adminAnalytics(url, env, now) { const p = periodOf({ from: url.searchParams.get('from'), to: url.searchParams.get('to') }, now); return p ? json(await buildFacts(env, p.from, p.to, now)) : fail(400, 'bad_range'); }
+
+// تقرير نصي ثابت (بدون ذكاء اصطناعي) من نفس الأرقام
+function templateReport(f, lang) {
+  const en = lang === 'en', t = f.totals, L = [], P = a => a.map(x => `${x.pantone} (${x.kg} KG)`).join(en ? ', ' : '، ');
+  L.push(en ? `Period: ${f.period.from} to ${f.period.to}` : `الفترة: من ${f.period.from} إلى ${f.period.to}`);
+  L.push(en ? `Total returns: ${t.returned_kg} KG (${t.return_ops} operations)` : `إجمالي المرتجعات: ${t.returned_kg} KG (${t.return_ops} عملية)`);
+  L.push(en ? `Total dispensed: ${t.dispensed_kg} KG (${t.dispense_ops} operations)` : `إجمالي الصرف: ${t.dispensed_kg} KG (${t.dispense_ops} عملية)`);
+  L.push(en ? `Current balance: ${t.remaining_now_kg} KG` : `الرصيد الحالي: ${t.remaining_now_kg} KG`);
+  L.push(en ? `Converted to other colors (reuse): ${t.converted_kg} KG` : `المحوّل إلى ألوان أخرى (إعادة استخدام): ${t.converted_kg} KG`);
+  if (f.top_returned.length) L.push(en ? `Most returned: ${P(f.top_returned.slice(0, 3))}` : `أكثر Pantone تم إرجاعه: ${P(f.top_returned.slice(0, 3))}`);
+  if (f.top_reused_source.length) L.push(en ? `Most reused (source): ${P(f.top_reused_source.slice(0, 3))}` : `أكثر Pantone تمت إعادة الاستفادة منه: ${P(f.top_reused_source.slice(0, 3))}`);
+  L.push(en ? `Reuse opportunities: ${f.reuse_opportunities.length} lots available` : `فرص إعادة الاستخدام: ${f.reuse_opportunities.length} مرتجع متاح`);
+  const al = f.anomalies.map(a => a.type); L.push(al.length ? (en ? `Alerts: ${al.join(', ')}` : `تنبيهات: ${al.join('، ')}`) : (en ? 'No alerts.' : 'لا توجد تنبيهات.'));
+  return L.join('\n');
+}
+function allowedNumbers(f) {
+  const s = new Set([0, 100]), walk = v => { if (typeof v === 'number') s.add(Math.round(v * 1000) / 1000); else if (typeof v === 'string') (v.match(/\d+(?:\.\d+)?/g) || []).forEach(x => s.add(Math.round(parseFloat(x) * 1000) / 1000)); else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk(f); return s;
+}
+function numbersOk(text, f) {
+  const ok = allowedNumbers(f), norm = String(text).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/(\d),(\d)/g, '$1.$2');
+  for (const m of norm.match(/\d+(?:\.\d+)?/g) || []) { const v = Math.round(parseFloat(m) * 1000) / 1000; if (!(ok.has(v) || (Number.isInteger(v) && v <= 10))) return false; } return true;
+}
+async function adminAiReport(me, b, env, now) {
+  const p = periodOf({ from: b.from, to: b.to }, now); if (!p) return fail(400, 'bad_range'); const lang = b.lang === 'en' ? 'en' : 'ar';
+  if (await limited(env, 'air:' + me.u, 10, 3600e3, now)) return fail(429, 'slow_down');
+  const facts = await buildFacts(env, p.from, p.to, now), base = templateReport(facts, lang);
+  const system = lang === 'en'
+    ? 'You are an inventory analyst for an ink department in a flexo plant. Write a concise management analysis in English (150-250 words) from the JSON facts ONLY. Use numbers exactly as given; never compute new totals or percentages; never invent balances, quantities or color formulas. Sections: summary, key observations, reuse opportunities, alerts, practical recommendations. If a list is empty say there is nothing to report.'
+    : 'أنت محلل مخزون في قسم الأحبار بمصنع فليكسو. اكتب تحليلاً إدارياً موجزاً بالعربية (150-250 كلمة) من بيانات JSON المرفقة فقط. استخدم الأرقام كما هي بالضبط، ولا تحسب مجاميع أو نسباً جديدة، ولا تخترع أرصدة أو كميات أو تركيبات ألوان. الأقسام: ملخص، أبرز الملاحظات، فرص إعادة الاستخدام، التنبيهات، توصيات عملية. إذا كانت قائمة فارغة قل إنه لا يوجد ما يُذكر.';
+  let text = '', used = false, rejected = false;
+  try { const { d } = await gemini(env, { systemInstruction: { parts: [{ text: system }] }, contents: [{ parts: [{ text: JSON.stringify(facts) }] }] }); const t = gtext(d).trim(); if (t) { if (numbersOk(t, facts)) { text = t; used = true; } else rejected = true; } } catch { }
+  return json({ facts, text: used ? text : '', summary: base, ai_used: used, ai_rejected: rejected });
+}
+async function inkReuse(url, env) {
+  const target = clean(url.searchParams.get('pantone'), 40); if (!target) return fail(400, 'bad_field'); const tk = pKey(target);
+  const exact = (await env.DB.prepare(lotsSql(' AND r.pkey=?') + ' ORDER BY ts ASC LIMIT 20').bind(tk).all()).results;
+  const hist = (await env.DB.prepare(`SELECT r.pkey AS sk, MIN(r.pantone) AS from_p, SUM(d.weight_g) AS g, COUNT(*) AS n, MAX(d.ts) AS last_ts FROM ink_dispenses d JOIN ink_returns r ON r.id=d.return_id WHERE d.status='active' AND d.converted=1 AND d.new_pkey=? GROUP BY r.pkey ORDER BY g DESC LIMIT 8`).bind(tk).all()).results, history = [];
+  for (const h of hist) history.push({ from_pantone: h.from_p, converted_g: h.g, ops: h.n, last_ts: h.last_ts, lots: (await env.DB.prepare(lotsSql(' AND r.pkey=?') + ' ORDER BY ts ASC LIMIT 5').bind(h.sk).all()).results });
+  return json({ target, key: tk, exact, history });
 }
 
 // ---------- الذكاء الاصطناعي (بعد تسجيل الدخول فقط) ----------
