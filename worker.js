@@ -58,7 +58,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ink_count_lines(id INTEGER PRIMARY KEY AUTOINCREMENT, count_id INTEGER NOT NULL REFERENCES ink_counts(id), return_id INTEGER REFERENCES ink_returns(id), pantone TEXT NOT NULL, design TEXT NOT NULL DEFAULT '', batch TEXT NOT NULL DEFAULT '', system_g INTEGER NOT NULL, actual_g INTEGER NOT NULL CHECK(actual_g>=0), diff_g INTEGER NOT NULL, result TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_cl_count ON ink_count_lines(count_id)`,
   `CREATE TABLE IF NOT EXISTS ink_adjustments(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, return_id INTEGER NOT NULL REFERENCES ink_returns(id), count_line_id INTEGER NOT NULL UNIQUE REFERENCES ink_count_lines(id), delta_g INTEGER NOT NULL, reason TEXT NOT NULL, admin_id INTEGER NOT NULL, admin_name TEXT NOT NULL)`,
-  `CREATE INDEX IF NOT EXISTS idx_adj_ret ON ink_adjustments(return_id)`
+  `CREATE INDEX IF NOT EXISTS idx_adj_ret ON ink_adjustments(return_id)`,
+  `CREATE TABLE IF NOT EXISTS profiles(user_id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, shift TEXT NOT NULL, type TEXT NOT NULL, duty TEXT NOT NULL DEFAULT 'work')`,
+  `CREATE TABLE IF NOT EXISTS presence(env TEXT NOT NULL, id INTEGER NOT NULL, state TEXT, verified INTEGER, contact INTEGER, accuracy INTEGER, source TEXT, entered INTEGER, exited INTEGER, duty TEXT, PRIMARY KEY(env,id))`,
+  `CREATE TABLE IF NOT EXISTS presence_events(id INTEGER PRIMARY KEY AUTOINCREMENT, env TEXT NOT NULL, emp INTEGER NOT NULL, type TEXT NOT NULL, ts INTEGER NOT NULL)`
 ];
 let ready = null;
 const init = env => ready ||= env.DB.batch(SCHEMA.map(s => env.DB.prepare(s))).catch(e => { ready = null; throw e; });
@@ -106,6 +109,7 @@ async function route(req, env) {
     if (p === '/api/admin/users' && req.method === 'GET') return json({ users: (await env.DB.prepare('SELECT id,name,active,created FROM users ORDER BY name').all()).results });
     if (p === '/api/admin/users' && b) return adminUsers(b, env, now);
   }
+  if (p.startsWith('/api/presence/')) return presence(me, p, b, env, now);
   if (p.startsWith('/api/ink/')) return inkRoute(me, p, req, url, b, env, now);
   return fail(404, 'not_found');
 }
@@ -570,4 +574,87 @@ async function transcribe(me, b, env, now) {
   const { status, d } = await gemini(env, { systemInstruction: { parts: [{ text: 'أنت مفرّغ صوتي لمصنع أحبار فليكسو. اكتب الكلام حرفياً كما قيل بالعربية (لهجة مصرية) مع بقاء أسماء الأحبار وأرقام الماكينات والبانتون كما هي. لا تضف شرحاً ولا ترجمة. إذا لم يوجد كلام واضح أرجع نصاً فارغاً.' }] }, contents: [{ parts: [{ text: 'فرّغ هذا التسجيل:' }, { inlineData: { mimeType: 'audio/wav', data: a } }] }] });
   if (d.error) return fail(status === 429 ? 429 : 502, status === 429 ? 'busy' : 'transcribe_failed');
   return json({ text: gtext(d).trim() });
+}
+
+// ================= التواجد الفعلي =================
+const TEST_EMPS = [[1, 'HAMDI', '123456', 'A', 'rotating'], [2, 'AHMED', '123457', 'A', 'rotating'], [3, 'MOHAMED', '123458', 'B', 'rotating'], [4, 'MAHER', '123459', 'C', 'rotating'], [5, 'EMPLOYEE 5', '123460', 'B', 'fixed_day']];
+const getSet = async (env, k, d) => { const r = await env.DB.prepare('SELECT v FROM settings WHERE k=?').bind(k).first(); return r ? JSON.parse(r.v) : d; };
+const putSet = (env, k, v) => env.DB.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, JSON.stringify(v)).run();
+const factoryOf = env => getSet(env, 'factory', { name: 'Hayat', lat: null, lng: null, radius: 200, fresh_min: 10, offline_min: 60, max_acc: 100, work_only: true });
+const meters = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
+const onDuty = (shift, now) => [now - 30 * 60e3, now, now + 30 * 60e3].some(t => shiftOf(t) === shift);   // سماحية 30 دقيقة
+function statusOf(r, f, now) {
+  if (!r || !r.contact) return 'unknown';
+  if (now - r.contact > f.offline_min * 60e3) return 'offline';
+  if (r.state === 'denied') return 'denied';
+  if (!r.verified || r.state === 'unknown') return 'unknown';
+  if (now - r.verified > f.fresh_min * 60e3) return 'stale';
+  return r.state;
+}
+const view = (e, r, f, now) => ({ ...e, duty: r?.duty || e.duty || 'work', status: statusOf(r, f, now), verified: r?.verified || null, accuracy: r?.accuracy ?? null, source: r?.source || null, entered: r?.entered || null, exited: r?.exited || null });
+async function record(env, mode, id, state, acc, source, now) {
+  const old = await env.DB.prepare('SELECT * FROM presence WHERE env=? AND id=?').bind(mode, id).first() || {};
+  const ok = state === 'inside' || state === 'outside', entered = state === 'inside' && old.state !== 'inside' ? now : old.entered || null, exited = state === 'outside' && old.state === 'inside' ? now : old.exited || null;
+  await env.DB.prepare('INSERT OR REPLACE INTO presence(env,id,state,verified,contact,accuracy,source,entered,exited,duty) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(mode, id, state, ok ? now : old.verified || null, now, acc, source, entered, exited, old.duty || null).run();
+  if (ok && old.state !== state && (state === 'inside' || old.state === 'inside')) await env.DB.prepare('INSERT INTO presence_events(env,emp,type,ts) VALUES(?,?,?,?)').bind(mode, id, state === 'inside' ? 'enter' : 'exit', now).run();
+}
+async function presence(me, p, b, env, now) {
+  const f = await factoryOf(env), admin = me.r === 'admin', testOn = env.TEST_MODE !== 'off';
+  const profiles = async () => (await env.DB.prepare('SELECT u.id,u.name,u.active,p.code,p.shift,p.type,p.duty FROM users u LEFT JOIN profiles p ON p.user_id=u.id ORDER BY u.name').all()).results;
+  const prow = (mode, id) => env.DB.prepare('SELECT * FROM presence WHERE env=? AND id=?').bind(mode, id).first();
+  if (p === '/api/presence/me') {
+    if (admin) return json({ admin: true, factory: !!f.lat, current: shiftOf(now) });
+    const e = (await profiles()).find(x => x.id === me.u);
+    return json({ ...view(e, await prow('prod', me.u), f, now), current: shiftOf(now), factory: f.lat != null });
+  }
+  if (p === '/api/presence/report' && b) {
+    if (admin) return fail(403, 'forbidden');
+    const pr = await env.DB.prepare('SELECT * FROM profiles WHERE user_id=?').bind(me.u).first(); if (!pr) return fail(409, 'no_profile');
+    if (f.lat == null) return fail(409, 'no_factory');
+    if (pr.duty !== 'work' || (f.work_only && !onDuty(pr.shift, now))) return json({ ignored: 'off_duty' });
+    let state = 'unknown', acc = null;
+    if (b.error) state = b.error === 'denied' ? 'denied' : 'unknown';
+    else {
+      const la = Number(b.lat), ln = Number(b.lng); acc = Math.round(Number(b.accuracy));
+      if (![la, ln, acc].every(Number.isFinite) || Math.abs(la) > 90 || Math.abs(ln) > 180 || acc < 0) return fail(400, 'bad_field');
+      const d = meters(f.lat, f.lng, la, ln);   // الإحداثيات لا تُخزَّن
+      if (acc <= f.max_acc) state = d <= f.radius ? 'inside' : d - acc > f.radius ? 'outside' : 'unknown';
+    }
+    await record(env, 'prod', me.u, state, acc, 'gps_foreground', now); return json({ state });
+  }
+  if (!admin) return fail(403, 'forbidden');
+  if (p === '/api/presence/board' || p === '/api/presence/test') {
+    const test = p.endsWith('test'); if (test && !testOn) return fail(403, 'test_disabled');
+    if (test && b) {
+      const id = Number(b.id), a = b.action;
+      if (a === 'reset') await env.DB.batch([env.DB.prepare("DELETE FROM presence WHERE env='test'"), env.DB.prepare("DELETE FROM presence_events WHERE env='test'")]);
+      else {
+        if (!TEST_EMPS.some(x => x[0] === id)) return fail(400, 'bad_field');
+        if (a === 'enter' || a === 'exit') await record(env, 'test', id, a === 'enter' ? 'inside' : 'outside', 10, 'simulation', now);
+        else if (a === 'denied') await record(env, 'test', id, 'denied', null, 'simulation', now);
+        else {
+          if (!await prow('test', id)) await record(env, 'test', id, 'unknown', null, 'simulation', now);
+          const sql = { leave: "duty='leave'", rest: "duty='rest'", work: "duty='work'", stale: `verified=${now - (f.fresh_min + 1) * 60e3}, contact=${now}`, offline: `contact=${now - (f.offline_min + 1) * 60e3}`, online: `contact=${now}` }[a];
+          if (!sql) return fail(400, 'bad_field');
+          await env.DB.prepare(`UPDATE presence SET ${sql} WHERE env='test' AND id=?`).bind(id).run();
+        }
+      }
+    }
+    const rows = (await env.DB.prepare('SELECT * FROM presence WHERE env=?').bind(test ? 'test' : 'prod').all()).results;
+    const list = test ? TEST_EMPS.map(([id, name, code, shift, type]) => ({ id, name, code, shift, type })) : (await profiles()).filter(x => x.active);
+    return json({ test, testOn, current: shiftOf(now), now, employees: list.map(e => view(e, rows.find(r => r.id === e.id), f, now)) });
+  }
+  if (p === '/api/presence/factory') {
+    if (!b) return json(f);
+    const n = { name: clean(b.name, 60) || 'Hayat', lat: Number(b.lat), lng: Number(b.lng), radius: Number(b.radius), fresh_min: Number(b.fresh_min), offline_min: Number(b.offline_min), max_acc: Number(b.max_acc), work_only: !!b.work_only };
+    if (!(Math.abs(n.lat) <= 90 && Math.abs(n.lng) <= 180 && n.radius >= 30 && n.radius <= 5000 && n.fresh_min >= 1 && n.offline_min > n.fresh_min && n.max_acc >= 10)) return fail(400, 'bad_field');
+    await putSet(env, 'factory', n); return json(n);
+  }
+  if (p === '/api/presence/profile' && b) {
+    const id = Number(b.id), code = clean(b.code, 20);
+    if (!code || !SHIFTS.includes(b.shift) || !['rotating', 'fixed_day'].includes(b.type) || !['work', 'leave', 'rest'].includes(b.duty) || !await env.DB.prepare('SELECT 1 AS x FROM users WHERE id=?').bind(id).first()) return fail(400, 'bad_field');
+    try { await env.DB.prepare('INSERT INTO profiles(user_id,code,shift,type,duty) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET code=excluded.code,shift=excluded.shift,type=excluded.type,duty=excluded.duty').bind(id, code, b.type === 'fixed_day' ? 'B' : b.shift, b.type, b.duty).run(); } catch { return fail(409, 'exists'); }
+    return json({ ok: true });
+  }
+  return fail(404, 'not_found');
 }
