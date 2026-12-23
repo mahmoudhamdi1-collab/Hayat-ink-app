@@ -24,7 +24,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 <div id="splash" role="status" aria-label="Loading">
@@ -59,6 +59,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
   <div class="sidebar-head"><h2 data-i18n="menu">القائمة</h2><button type="button" class="close-btn" data-close="sidebar" aria-label="إغلاق">×</button></div>
   <ul class="nav-links">
     <li><button type="button" data-nav="home">🏠 <span data-i18n="nav_home">الرئيسية</span></button></li>
+    <li><button type="button" data-nav="presence">📍 <span>التواجد</span></button></li>
     <li><button type="button" data-nav="ink">♻️ <span>المرتجعات والصرف</span></button></li>
     <li><button type="button" data-nav="shift">👥 <span>تسليم الورديات</span></button></li>
     <li><button type="button" data-nav="qc">✅ <span>فحص الجودة</span></button></li>
@@ -103,6 +104,7 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
     <div id="pdf-list" class="pdf-list"></div>
   </section>
 
+  <section id="page-presence" class="page"><button type="button" class="back-btn" data-nav="home"><span class="arrow">→</span> <span data-i18n="back">رجوع</span></button><h2 class="page-title">📍 Live Factory Presence</h2><div id="pr-out"></div></section>
   <section id="page-ink" class="page">
     <button type="button" class="back-btn" data-nav="home"><span class="arrow">→</span> <span data-i18n="back">رجوع</span></button>
     <h2 class="page-title">♻️ المرتجعات والصرف</h2>
@@ -302,10 +304,11 @@ if(t==='light')h.classList.add('light');h.lang=l;h.dir=l==='ar'?'rtl':'ltr';}cat
 <div id="print-area" aria-hidden="true"></div>
 <div id="hf-bar" class="hf-bar" hidden><span id="hf-state" aria-live="polite"></span><button type="button" id="hf-stop">إيقاف</button></div>
 
-<script src="data.js?v=30"></script>
-<script src="pantone-data.js?v=30"></script>
-<script src="app.js?v=30"></script>
-<script src="ink.js?v=30"></script>
-<script src="report.js?v=30"></script>
+<script src="data.js?v=31"></script>
+<script src="pantone-data.js?v=31"></script>
+<script src="app.js?v=31"></script>
+<script src="ink.js?v=31"></script>
+<script src="report.js?v=31"></script>
+<script src="presence.js?v=31"></script>
 </body>
 </html>
